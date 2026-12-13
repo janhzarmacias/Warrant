@@ -177,3 +177,20 @@ def test_missing_customer_scope_escalates_without_effects(world, scope):
     case_id = world.supervisor.submit(token, ClaimRequest(order_id="PED-001-01", text="roto"))
     assert world.case(case_id)["state"] == "escalado" and not world.gateway.executed
     assert any(e["action"] == "delegacion.rechazada" for e in world.audit.events(case_id))
+
+
+@pytest.mark.parametrize("reason,state", [("argument_rule:x", "cerrado_denegado"),
+                                          ("agent_suspended", "escalado"), ("budget_exceeded", "escalado"),
+                                          ("invalid_credentials", "escalado")])
+def test_only_argument_rules_deny_the_customer(issuer, reason, state):
+    denied = GatewayResult(status=GatewayStatus.DENIED, reason=reason)
+    world = World(issuer=issuer, gateway=Flaky([denied]))
+    _, case_id = world.submit()
+    assert world.case(case_id)["state"] == state
+
+
+@pytest.mark.parametrize("reason", ["expired", "revoked"])
+def test_unresolved_approval_goes_to_a_person(world, reason):
+    token, case_id = world.submit("PED-001-02")
+    world.gateway.approval = lambda _: GatewayResult(status=GatewayStatus.DENIED, reason=reason)
+    assert world.supervisor.process(token, case_id) == "escalado"

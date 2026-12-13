@@ -12,6 +12,22 @@ jobs:
       - run: python -m evals.runners.reference
         env: { PYTHONPATH: "services:." }
       - run: python -m warrant.demo
+  contract-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: janhzarmacias/Agent-Gateway
+          ref: c4dd74dd8f5f6a6d50bff130dbbec2bdf6222c4d
+          path: gateway
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          python -m venv /tmp/gateway && /tmp/gateway/bin/pip install ./gateway
+          pip install -e ".[dev]"
+      - run: pytest -q tests/test_contract_gateway.py
+        env: { AGENT_GATEWAY_PYTHON: /tmp/gateway/bin/python }
   secrets:
     runs-on: ubuntu-latest
     steps:

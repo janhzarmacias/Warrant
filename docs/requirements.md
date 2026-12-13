@@ -8,7 +8,7 @@
 | RF-04 Triage | `tests/test_triage.py` | 003 | Cumplido (reglas) |
 | RF-05 Política vía Clearance según rol | `tests/test_integrations.py` | 006 | Adaptador probado con respuestas simuladas; **falta contrato contra Clearance real** |
 | RF-06 Pedidos por MCP, limitado al cliente | `tests/test_mcp_orders.py` | 002, 004 | Cumplido |
-| RF-07 Reembolso solo por Agent Gateway | `tests/test_integrations.py`, `tests/test_flow.py` | 008 | Adaptador probado con respuestas simuladas; **falta contrato contra el Gateway real** |
+| RF-07 Reembolso solo por Agent Gateway | `tests/test_integrations.py`, `tests/test_flow.py` | 008 | Cumplido; contrato contra el Gateway real en `tests/test_contract_gateway.py` |
 | RF-08 Auditoría con cadena de delegación | `tests/test_state_and_audit.py`, `tests/test_identity.py` | 004 | Cumplido |
 | RF-09 Umbrales de monto | `tests/test_policy.py`, `tests/test_config.py` | 006 | Cumplido |
 

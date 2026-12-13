@@ -36,8 +36,8 @@ services:
       init: { condition: service_completed_successfully }
 
   gateway:
-    # El repositorio aún no tiene etiquetas: fije un commit con GATEWAY_REF.
-    build: "https://github.com/janhzarmacias/Agent-Gateway.git#${GATEWAY_REF:-main}"
+    # El repositorio aún no tiene etiquetas: se fija el commit contra el que pasan las pruebas de contrato.
+    build: "https://github.com/janhzarmacias/Agent-Gateway.git#${GATEWAY_REF:-c4dd74dd8f5f6a6d50bff130dbbec2bdf6222c4d}"
     environment:
       AGENT_GATEWAY_CONFIG: /policy/gateway.yaml
       AGENT_GATEWAY_ADMIN_TOKEN: ${GATEWAY_ADMIN_TOKEN:-admin-solo-demo}

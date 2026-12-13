@@ -103,12 +103,14 @@ class HttpGateway:
             raise TransientError("gateway inaccesible") from exc
         if response.status_code != 200:
             raise TransientError(f"no se pudo consultar la aprobación: {response.status_code}")
-        status = _json(response).get("status")
+        data = _json(response)
+        status = data.get("status")
         mapped = {"pending": GatewayStatus.PENDING, "approved": GatewayStatus.EXECUTED,
                   "rejected": GatewayStatus.DENIED, "expired": GatewayStatus.DENIED}.get(status)
         if mapped is None:
             raise TransientError(f"estado de aprobación desconocido: {status}")
-        return GatewayResult(status=mapped, reason=status, approval_id=approval_id)
+        revoked = str(data.get("decision_note") or "").startswith("revoked_before_execution")
+        return GatewayResult(status=mapped, reason="revoked" if revoked else status, approval_id=approval_id)
 
 
 def _json(response: httpx.Response) -> dict:

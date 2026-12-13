@@ -9,13 +9,21 @@ Verificado el 2026-12-12 leyendo `docs/mcp.md` y `mcp_server.py` de Clearance (c
 | Herramienta de reembolso | `emitir_reembolso` | Solo existe `payments.refund` (lista fija en `tools.py`) | Usa `payments.refund` |
 | Riesgo de la herramienta | — | `high` exige aprobación siempre | La declara `medium` |
 | Idempotencia | "confirmar o añadir" | No existe | La garantiza Warrant (ADR 008) |
-| Etiquetas | "v0.2 como base" | No hay etiquetas ni releases | `GATEWAY_REF`, por defecto `main` |
+| Etiquetas | "v0.2 como base" | No hay etiquetas ni releases | Fija el commit `c4dd74d` (`GATEWAY_REF`) |
 | Backend del reembolso | simulado | Función de demostración en el mismo proceso | Suficiente |
 | Token de administración | — | `AGENT_GATEWAY_ADMIN_TOKEN` cumple cualquier rol, también aprobador | Solo demo |
 | Resultado de aprobaciones | "por confirmar" | `GET /v1/approvals/{id}` | Consulta al reanudar el caso |
 | Herramientas MCP de Clearance | "por confirmar" | `ask`, `search_documents`, `list_my_documents` | Usa `ask`; `abstained` o sin citas escala |
 
 ## Agent Gateway
+
+Contrato verificado el 2026-12-12 contra el commit `c4dd74d` (`tests/test_contract_gateway.py`):
+
+```powershell
+$env:AGENT_GATEWAY_PYTHON="<entorno con agent-gateway>\Scripts\python.exe"; python -m pytest tests/test_contract_gateway.py
+```
+
+Solo un rechazo por regla de argumentos deniega el reclamo. Suspensión, presupuesto, credenciales, y aprobaciones vencidas o revocadas pasan el caso a una persona.
 
 `POST /v1/tool-calls` con `Authorization: Bearer <token>` y `X-Agent-Id: warrant-refund`. La política es `policies/gateway.yaml`. Para aprobar en la demo:
 

@@ -193,8 +193,11 @@ class Supervisor:
                           {"reason": result.reason, "approval_id": result.approval_id})
         if result.status is GatewayStatus.EXECUTED:
             self._close(case_id, acting, CaseState.REFUNDED, decision)
-        elif result.status is GatewayStatus.DENIED:
+        elif result.status is GatewayStatus.DENIED and result.reason.startswith("argument_rule"):
             self._close(case_id, acting, CaseState.DENIED, decision, "rechazado_por_el_gateway")
+        elif result.status is GatewayStatus.DENIED:
+            # Suspensión, presupuesto o credenciales: no es una decisión sobre el reclamo.
+            self._close(case_id, acting, CaseState.ESCALATED, decision, "gateway_no_pudo_ejecutar")
         else:
             self._close(case_id, acting, CaseState.AWAITING_APPROVAL, decision)
 
@@ -225,8 +228,10 @@ class Supervisor:
                           {"approval_id": operation["approval_id"], "reason": result.reason})
         if result.status is GatewayStatus.EXECUTED:
             self._close(case_id, grant, CaseState.REFUNDED, decision)
-        else:
+        elif result.reason == "rejected":
             self._close(case_id, grant, CaseState.DENIED, decision, "aprobacion_rechazada")
+        else:  # vencida o revocada: nadie decidió sobre el reclamo
+            self._close(case_id, grant, CaseState.ESCALATED, decision, "aprobacion_sin_resolver")
 
     # --- utilidades ---
     def _delegate(self, case_id: str, parent: Grant, actor: str, audience: str, scopes: set[str],
