@@ -66,6 +66,15 @@ python scripts\try_model.py "La pantalla no enciende desde que abrí la caja."
 
 Montos, aprobaciones y pagos siguen siendo deterministas. Con Docker: añadir `--env-file .env` al `docker compose ... up`.
 
+### Probar con Foundry iniciando sesión (sin clave ni `.env`)
+
+```bash
+pip install -e ".[foundry]"
+python scripts/try_foundry.py
+```
+
+Pide la dirección del recurso y el nombre de la implementación, abre el navegador para iniciar sesión con Microsoft Entra ID y no guarda nada. Su cuenta necesita el rol "Cognitive Services User" o "Foundry User" en el recurso.
+
 ## Sin clave: clasificación por similitud
 
 ```powershell

@@ -10,6 +10,7 @@ import contextvars
 import json
 import logging
 import os
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -60,10 +61,12 @@ def load_env(path: Path) -> None:
 
 class ChatModel:
     def __init__(self, base_url: str, api_key: str, name: str, price_input: str = "0", price_output: str = "0",
-                 timeout: float = 10, client: httpx.Client | None = None) -> None:
+                 timeout: float = 10, client: httpx.Client | None = None,
+                 token: Callable[[], str] | None = None) -> None:
         self.name = name
         self.prices = (Decimal(price_input or "0"), Decimal(price_output or "0"))
         self._headers = {"api-key": api_key, "Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._token = token  # inicio de sesión de Entra ID en lugar de clave
         self.client = client or httpx.Client(base_url=base_url.rstrip("/") + "/", timeout=timeout)
 
     @classmethod
@@ -86,7 +89,8 @@ class ChatModel:
         meter = _meter.get() or Meter()
         meter.calls += 1
         try:
-            response = self.client.post("chat/completions", json=body, headers=self._headers)
+            headers = {"Authorization": f"Bearer {self._token()}"} if self._token else self._headers
+            response = self.client.post("chat/completions", json=body, headers=headers)
             response.raise_for_status()
             data = response.json()
             self._count(meter, data.get("usage") or {})

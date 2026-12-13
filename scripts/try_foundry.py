@@ -1,0 +1,94 @@
+"""Prueba con un modelo de Microsoft Foundry iniciando sesión en el navegador: sin clave y sin `.env`.
+
+    pip install -e ".[foundry]"
+    python scripts/try_foundry.py
+
+No se guarda nada: la dirección y el token viven solo mientras dura el proceso. Su cuenta necesita un
+rol de inferencia en el recurso ("Cognitive Services User" o "Foundry User"); Owner no basta.
+Envía a su modelo 80 reclamos sintéticos (evals/datasets/triage_final.jsonl) y resuelve un caso.
+"""
+import json
+import statistics
+import sys
+import time
+
+from warrant.agents.model_agents import ModelTriage
+from warrant.agents.triage import TriageAgent
+from warrant.config import root
+from warrant.demo import build
+from warrant.domain import ClaimRequest
+from warrant.llm import ChatModel, ModelError, metered
+from warrant.supervisor.supervisor import API_AUDIENCE, CUSTOMER_SCOPES
+
+SCOPE = "https://ai.azure.com/.default"
+
+
+def base_url(address: str) -> str:
+    """Acepta la dirección del recurso o del proyecto y la lleva a la API compatible con OpenAI."""
+    address = address.strip().rstrip("/")
+    if not address.startswith("https://"):
+        raise SystemExit("La dirección debe empezar por https://")
+    host = address.split("/")[2]
+    if not host.endswith((".openai.azure.com", ".services.ai.azure.com", ".cognitiveservices.azure.com")):
+        raise SystemExit(f"'{host}' no parece un recurso de Azure: no se le envía su token.")
+    return f"https://{host}/openai/v1"
+
+
+def preflight(model: ChatModel) -> None:
+    try:
+        model.json("Responde ok=true.", "hola", {"ok": {"type": "boolean"}})
+    except ModelError as exc:
+        hints = {"401": "su cuenta no tiene rol de inferencia en el recurso (puede tardar 5 minutos en aplicarse)",
+                 "403": "acceso denegado por el recurso", "404": "revise el nombre de la implementación",
+                 "400": "el modelo rechazó la petición (¿admite salidas estructuradas?)"}
+        status = str(exc).split()[-1]
+        raise SystemExit(f"No se pudo usar el modelo: {exc}. {hints.get(status, '')}") from exc
+
+
+def evaluate(model: ChatModel) -> None:
+    path = root() / "evals" / "datasets" / "triage_final.jsonl"
+    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    for name, agent in [("reglas", TriageAgent()), (model.name, ModelTriage(model))]:
+        hits, risky, times = 0, 0, []
+        with metered() as used:
+            for case in cases:
+                started = time.perf_counter()
+                got = agent.run(case["text"]).category.value
+                times.append(time.perf_counter() - started)
+                hits += got == case["category"]
+                risky += got != "otro" and got != case["category"]
+        print(f"{name}: {hits}/{len(cases)} ({hits / len(cases):.0%}) · mal enviados a reembolso: {risky}"
+              f" · p50 {statistics.median(times) * 1000:.0f} ms · {used.input_tokens}+{used.output_tokens} tokens"
+              f" · llamadas fallidas (usaron reglas): {used.failures}")
+
+
+def one_case(model: ChatModel) -> None:
+    supervisor, gateway = build(model)
+    text = "La pantalla no enciende desde que abrí la caja."
+    token = supervisor.issuer.issue("CLI-001", API_AUDIENCE, set(CUSTOMER_SCOPES))
+    case = supervisor.store.get_case(supervisor.submit(token, ClaimRequest(order_id="PED-001-01", text=text)))
+    print(f"\nCaso: {text}\n  {case['category']} · {case['state']} · pagos simulados: {len(gateway.executed)}"
+          f"\n  Respuesta: {case['message']}")
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        from azure.identity import InteractiveBrowserCredential, get_bearer_token_provider
+    except ImportError:
+        raise SystemExit('Falta azure-identity: pip install -e ".[foundry]"') from None
+    url = base_url(input("Dirección del recurso de Foundry (https://...): "))
+    name = input("Nombre de la implementación (deployment): ").strip()
+    tenant = input("Id del inquilino (Enter para el predeterminado): ").strip()
+    credential = InteractiveBrowserCredential(**({"tenant_id": tenant} if tenant else {}))
+    print("Se abrirá el navegador para iniciar sesión...")
+    provider = get_bearer_token_provider(credential, SCOPE)
+    provider()  # inicia sesión ahora, antes de llamar al modelo
+    model = ChatModel(url, "", name, timeout=60, token=provider)
+    preflight(model)
+    evaluate(model)
+    one_case(model)
+
+
+if __name__ == "__main__":
+    main()

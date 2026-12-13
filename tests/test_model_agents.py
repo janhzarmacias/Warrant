@@ -109,3 +109,15 @@ def test_env_file_does_not_override(tmp_path, monkeypatch):
     load_env(tmp_path / ".env")
     import os
     assert os.environ["MODEL_NAME"] == "del-entorno" and os.environ.pop("MODEL_BASE_URL") == "http://x"
+
+
+def test_sign_in_token_replaces_the_key():
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"categoria":"otro"}'}}]})
+
+    client = httpx.Client(base_url="http://m/v1/", transport=httpx.MockTransport(handler))
+    ModelTriage(ChatModel("http://m/v1", "clave", "modelo", client=client, token=lambda: "tok")).run("x")
+    assert seen[0]["authorization"] == "Bearer tok" and "api-key" not in seen[0]
