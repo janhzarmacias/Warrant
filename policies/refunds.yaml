@@ -1,0 +1,7 @@
+# Valores de ejemplo (decisión de negocio, no técnica). Cambiar la versión al cambiar una cifra.
+id: POL-REEMBOLSOS
+version: "1.0.0"
+currency: USD
+auto_max: 25
+approval_max: 100
+window_days: 30

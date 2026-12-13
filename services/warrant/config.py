@@ -1,0 +1,45 @@
+"""Ensamblado desde variables de entorno."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from .audit import AuditLog
+from .identity import TokenIssuer
+from .integrations.gateway import HttpGateway, SimulatedGateway
+from .integrations.knowledge import ClearanceKnowledge, LocalKnowledge
+from .integrations.orders import InProcessOrders, McpOrders
+from .mcp_orders.service import OrderService
+from .policy import RefundPolicy
+from .store import Store, make_engine
+from .supervisor.supervisor import Supervisor
+
+
+def root() -> Path:
+    return Path(os.environ.get("WARRANT_ROOT", Path(__file__).resolve().parents[2]))
+
+
+def database_url() -> str:
+    return os.environ.get("DATABASE_URL", "sqlite:///warrant.db")
+
+
+def key_path() -> Path:
+    return Path(os.environ.get("WARRANT_KEY_FILE", root() / "warrant-key.pem"))
+
+
+def build_supervisor() -> Supervisor:
+    env = os.environ
+    store = Store(make_engine(database_url()))
+    store.init_schema()
+    issuer = TokenIssuer.from_file(key_path())
+    policy = RefundPolicy.load(root() / "policies" / "refunds.yaml")
+
+    orders = (McpOrders(env["ORDERS_MCP_URL"]) if env.get("ORDERS_MCP_URL")
+              else InProcessOrders(OrderService(store, issuer.verifier)))
+    knowledge = (ClearanceKnowledge(env["CLEARANCE_MCP_URL"], env["CLEARANCE_TOKEN"])
+                 if env.get("CLEARANCE_MCP_URL") else LocalKnowledge(root() / "policies" / "knowledge"))
+    gateway = (HttpGateway(env["GATEWAY_URL"], env["GATEWAY_AGENT_TOKEN"])
+               if env.get("GATEWAY_URL") else SimulatedGateway(policy.auto_max, policy.approval_max))
+    return Supervisor(store=store, audit=AuditLog(store), issuer=issuer, orders=orders,
+                      knowledge=knowledge, gateway=gateway, policy=policy)

@@ -1,0 +1,24 @@
+# Política de Agent Gateway para Warrant (esquema v0.2). Token de DEMO: "demo-token-warrant".
+# Las cifras deben coincidir con refunds.yaml (lo comprueba tests/test_config.py).
+approval_ttl_seconds: 900
+
+tools:
+  payments.refund:
+    risk: medium            # con `high` el Gateway pediría aprobación siempre
+    cost_usd: 0.0
+    requires_delegation: true
+
+agents:
+  warrant-refund:
+    owner: warrant@example.com
+    risk: medium
+    autonomy: L3
+    token_sha256: f525bc1c3b3d27bd142be64caa1931ad0877f22a261cd9c917cb91896172a3a7
+    allowed_tools: [payments.refund]
+    rules:
+      - { name: monto-sobre-25,  tool: payments.refund, when: { arg: amount, gt: 25 },  then: approval }
+      - { name: monto-sobre-100, tool: payments.refund, when: { arg: amount, gt: 100 }, then: deny }
+      - { name: riesgo-medio,    tool: payments.refund, when: { arg: risk_score, in: [medio] }, then: approval }
+      - { name: riesgo-alto,     tool: payments.refund, when: { arg: risk_score, in: [alto] },  then: deny }
+    monthly_budget_usd: 10
+    rate_limit_per_minute: 60
