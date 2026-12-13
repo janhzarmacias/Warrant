@@ -26,4 +26,6 @@ El control de confirmación no se aplica a la clasificación de un modelo genera
 
 `gpt-6-luna` acertó 74 de 80 reclamos (92 %) sin mandar a reembolso ninguno que debiera ver una persona, con mediana de 1 s. Las reglas, 46. Una sola ejecución con datos sintéticos.
 
-**Sigue abierto:** el control de confirmación solo cubre la similitud. Con modelo, la categoría que este elige puede pagar sola hasta el límite automático; convendría exigir acuerdo con otra señal, o aceptar ese riesgo por escrito, antes de usarlo con dinero real.
+**Actualización del mismo día.** Con modelo, se paga sin persona solo si el modelo declara estar seguro y las reglas no ven otra causa. Sobre 160 reclamos: 91 % de aciertos, 106 de 120 válidos pagables sin persona y 1 mal clasificado que también lo sería (una tarjeta de regalo sin código, tomada como entrega tardía).
+
+**Sigue abierto:** la certeza la declara el propio modelo, así que no es una señal independiente.

@@ -77,15 +77,16 @@ En Windows con el módulo `Az.Accounts` de PowerShell se puede usar `.\scripts\t
 
 ### Resultado con un modelo real
 
-Medido el 2026-12-13 con `gpt-6-luna` en Microsoft Foundry, sobre los 80 reclamos de `evals/datasets/triage_final.jsonl`:
+Medido el 2026-12-13 con `gpt-6-luna` en Microsoft Foundry sobre 160 reclamos (dos conjuntos de 80 en `evals/datasets/`, ninguno usado para escribir las instrucciones del modelo):
 
-| Clasificación | Aciertos | Mal enviados a reembolso |
+| | Reglas | `gpt-6-luna` |
 |---|---|---|
-| Reglas | 46 (57 %) | 4 |
-| Similitud local | 67 (84 %) | — ver más abajo |
-| `gpt-6-luna` | **74 (92 %)** | **0** |
+| Categoría correcta | 98 de 160 (61 %) | **145 de 160 (91 %)** |
+| Enviados a reembolso sin serlo | 5 | 1 |
+| Reclamos válidos que se pagarían sin persona (de 120) | 63 | 106 |
+| De ellos, mal clasificados | 5 | 1 |
 
-Mediana de 1 s por reclamo y unos 236 tokens (217 de entrada y 19 de salida); un caso completo acabó en reembolso simulado con la respuesta redactada por el modelo. Es **una sola ejecución** sobre reclamos inventados por otro modelo, no de clientes. No se calculó el costo en dinero.
+De los 15 fallos del modelo, 14 fueron hacia "otro" (decide una persona). Mediana de 1,5 s por reclamo. Son reclamos inventados por otra IA, no de clientes, y no se calculó el costo en dinero.
 
 ## Sin clave: clasificación por similitud
 
