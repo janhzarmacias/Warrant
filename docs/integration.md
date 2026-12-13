@@ -1,0 +1,45 @@
+# Integración con Clearance y Agent Gateway
+
+Verificado el 2026-12-12 leyendo `docs/mcp.md` y `mcp_server.py` de Clearance (commit `0ee813c`) y el código de Agent Gateway (`main`, versión 0.2.0).
+
+## Hallazgos que difieren de la especificación
+
+| Tema | Especificación | Realidad | Qué hace Warrant 0.1 |
+|---|---|---|---|
+| Herramienta de reembolso | `emitir_reembolso` | Solo existe `payments.refund` (lista fija en `tools.py`) | Usa `payments.refund` |
+| Riesgo de la herramienta | — | `high` exige aprobación siempre | La declara `medium` |
+| Idempotencia | "confirmar o añadir" | No existe | La garantiza Warrant (ADR 008) |
+| Etiquetas | "v0.2 como base" | No hay etiquetas ni releases | `GATEWAY_REF`, por defecto `main` |
+| Backend del reembolso | simulado | Función de demostración en el mismo proceso | Suficiente |
+| Token de administración | — | `AGENT_GATEWAY_ADMIN_TOKEN` cumple cualquier rol, también aprobador | Solo demo |
+| Resultado de aprobaciones | "por confirmar" | `GET /v1/approvals/{id}` | Consulta al reanudar el caso |
+| Herramientas MCP de Clearance | "por confirmar" | `ask`, `search_documents`, `list_my_documents` | Usa `ask`; `abstained` o sin citas escala |
+
+## Agent Gateway
+
+`POST /v1/tool-calls` con `Authorization: Bearer <token>` y `X-Agent-Id: warrant-refund`. La política es `policies/gateway.yaml`. Para aprobar en la demo:
+
+```bash
+curl -X POST http://localhost:8080/v1/approvals/<id>/decision \
+  -H "Authorization: Bearer admin-solo-demo" -H "Content-Type: application/json" \
+  -d '{"approve": true, "approver": "operador-demo"}'
+```
+
+y después `POST /cases/<caso>/resume` en Warrant.
+
+## Clearance
+
+No forma parte del compose de Warrant. Para usarlo:
+
+1. Levantar Clearance desde su repositorio (`docker compose up -d --wait`).
+2. Obtener un token de una persona de soporte: `docker compose exec api rag-acl mcp-token <usuario>` (vence en una hora).
+3. Exportar `CLEARANCE_MCP_URL` y `CLEARANCE_TOKEN` antes de levantar Warrant.
+
+Desde un contenedor la URL sería `http://host.docker.internal:8001/mcp`, y Clearance rechaza nombres de host que no estén en `MCP_ALLOWED_HOSTS`: hay que añadirlo.
+
+## Limitaciones de 0.1
+
+- Ni Clearance ni el Gateway validan los tokens delegados de Warrant; `on_behalf_of` lo declara Warrant y el Gateway se autentica con token estático.
+- Sin Clearance se usa un sustituto local (`policies/knowledge/`) que filtra por rol en Python: sirve para la demo, no prueba nada sobre fugas.
+- Sin Docker, el Gateway se sustituye por `SimulatedGateway`, que replica las reglas pero no presupuesto, frecuencia ni auditoría.
+- La verificación de la cadena de auditoría del Gateway (`/v1/audit/verify`) queda para 0.2.

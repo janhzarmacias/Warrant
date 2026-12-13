@@ -1,0 +1,70 @@
+# Demo local: API, servidor MCP de pedidos, PostgreSQL y Agent Gateway.
+#   docker compose -f deploy/compose/docker-compose.yml up --build --wait
+# Credenciales de DEMO y puertos solo en 127.0.0.1. No usar fuera de una máquina local.
+name: warrant
+
+x-warrant: &warrant
+  build: ../..
+  image: warrant:local
+  environment: &env
+    DATABASE_URL: postgresql+psycopg://warrant:warrant@db:5432/warrant
+    WARRANT_KEY_FILE: /keys/warrant-key.pem
+  volumes: [keys:/keys]
+
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: warrant, POSTGRES_PASSWORD: warrant, POSTGRES_DB: warrant }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U warrant"]
+      interval: 3s
+      retries: 20
+    volumes: [db-data:/var/lib/postgresql/data]
+
+  init:
+    <<: *warrant
+    command: ["python", "-m", "warrant.seed"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  mcp-orders:
+    <<: *warrant
+    environment: { <<: *env, HOST: 0.0.0.0 }
+    command: ["python", "-m", "warrant.mcp_orders"]
+    ports: ["127.0.0.1:9001:9001"]
+    depends_on:
+      init: { condition: service_completed_successfully }
+
+  gateway:
+    # El repositorio aún no tiene etiquetas: fije un commit con GATEWAY_REF.
+    build: "https://github.com/janhzarmacias/Agent-Gateway.git#${GATEWAY_REF:-main}"
+    environment:
+      AGENT_GATEWAY_CONFIG: /policy/gateway.yaml
+      AGENT_GATEWAY_ADMIN_TOKEN: ${GATEWAY_ADMIN_TOKEN:-admin-solo-demo}
+    volumes: [../../policies:/policy:ro, gateway-data:/data]
+    ports: ["127.0.0.1:8080:8080"]
+
+  api:
+    <<: *warrant
+    environment:
+      <<: *env
+      ORDERS_MCP_URL: http://mcp-orders:9001/mcp
+      GATEWAY_URL: http://gateway:8080
+      GATEWAY_AGENT_TOKEN: demo-token-warrant
+      WARRANT_DEMO_LOGIN: "1"
+      CLEARANCE_MCP_URL: ${CLEARANCE_MCP_URL:-}
+      CLEARANCE_TOKEN: ${CLEARANCE_TOKEN:-}
+    command: ["uvicorn", "--factory", "warrant.api.app:create_app", "--host", "0.0.0.0", "--port", "9000"]
+    ports: ["127.0.0.1:9000:9000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9000/healthz')"]
+      interval: 3s
+      retries: 20
+    depends_on:
+      mcp-orders: { condition: service_started }
+      gateway: { condition: service_started }
+
+volumes:
+  db-data:
+  keys:
+  gateway-data:
