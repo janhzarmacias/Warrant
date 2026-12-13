@@ -6,7 +6,7 @@
 No se guarda nada: la dirección y el token viven solo mientras dura el proceso. Su cuenta necesita un
 rol de inferencia en el recurso ("Cognitive Services User" o "Foundry User"); Owner no basta.
 Si su organización rechaza el inicio de sesión, puede teclear una clave del recurso: no se muestra.
-Envía a su modelo 80 reclamos sintéticos (evals/datasets/triage_final.jsonl) y resuelve un caso.
+Envía a su modelo 160 reclamos sintéticos (dos conjuntos de evals/datasets/), muestra sus errores y resuelve un caso.
 """
 import json
 import logging
@@ -40,20 +40,30 @@ def base_url(address: str) -> str:
 
 
 def evaluate(model: ChatModel) -> None:
-    path = root() / "evals" / "datasets" / "triage_final.jsonl"
-    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    for name, agent in [("reglas", TriageAgent()), (model.name, ModelTriage(model))]:
-        hits, risky, times = 0, 0, []
-        with metered() as used:
-            for case in cases:
-                started = time.perf_counter()
-                got = agent.run(case["text"]).category.value
-                times.append(time.perf_counter() - started)
-                hits += got == case["category"]
-                risky += got != "otro" and got != case["category"]
-        print(f"{name}: {hits}/{len(cases)} ({hits / len(cases):.0%}) · mal enviados a reembolso: {risky}"
-              f" · p50 {statistics.median(times) * 1000:.0f} ms · {used.input_tokens}+{used.output_tokens} tokens"
-              f" · llamadas fallidas (usaron reglas): {used.failures}")
+    for dataset in ("triage_holdout.jsonl", "triage_final.jsonl"):
+        path = root() / "evals" / "datasets" / dataset
+        cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        print(f"\n== {len(cases)} reclamos de {dataset}")
+        for name, agent in [("reglas", TriageAgent()), (model.name, ModelTriage(model))]:
+            results, times = [], []
+            with metered() as used:
+                for case in cases:
+                    started = time.perf_counter()
+                    results.append((case, agent.run(case["text"])))
+                    times.append(time.perf_counter() - started)
+            hits = sum(r.category.value == c["category"] for c, r in results)
+            wrong = [(c, r) for c, r in results if r.category.value != "otro" and r.category.value != c["category"]]
+            alone = [(c, r) for c, r in results if r.category.value != "otro" and r.confirmed]
+            valid = sum(c["category"] != "otro" for c in cases)
+            print(f"{name}: {hits}/{len(cases)} ({hits / len(cases):.0%}) · mal enviados a reembolso: {len(wrong)}"
+                  f" · se pagarían sin persona: {sum(r.category.value == c['category'] for c, r in alone)}/{valid}"
+                  f" válidos y {sum(r.category.value != c['category'] for c, r in alone)} erróneos"
+                  f" · p50 {statistics.median(times) * 1000:.0f} ms"
+                  f" · {used.input_tokens}+{used.output_tokens} tokens · llamadas fallidas: {used.failures}")
+            if name == model.name:
+                for case, result in results:
+                    if result.category.value != case["category"]:
+                        print(f"   esperado {case['category']}, dijo {result.category.value}: {case['text']}")
 
 
 def one_case(model: ChatModel) -> None:

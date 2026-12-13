@@ -29,7 +29,11 @@ def fake(reply, status=200, seen=None, **prices):
 
 
 def answers(**values):
-    return lambda field, _: json.dumps({field: values[field]})
+    def reply(field, _):
+        extra = {"seguro": values.get("seguro", True)} if field == "categoria" else {}
+        return json.dumps({field: values[field], **extra})
+
+    return reply
 
 
 def test_model_classifies_what_rules_cannot(issuer):
@@ -121,3 +125,16 @@ def test_sign_in_token_replaces_the_key():
     client = httpx.Client(base_url="http://m/v1/", transport=httpx.MockTransport(handler))
     ModelTriage(ChatModel("http://m/v1", "clave", "modelo", client=client, token=lambda: "tok")).run("x")
     assert seen[0]["authorization"] == "Bearer tok" and "api-key" not in seen[0]
+
+
+@pytest.mark.parametrize("text,sure,state", [
+    ("La pantalla no responde al tocarla", True, "cerrado_reembolsado"),
+    ("La pantalla no responde al tocarla", False, "esperando_aprobacion"),   # el modelo duda
+    ("Me cobraron dos veces", True, "esperando_aprobacion"),                 # las reglas ven otra causa
+])
+def test_model_alone_cannot_pay_when_in_doubt(issuer, text, sure, state):
+    model = fake(answers(categoria="producto_danado", seguro=sure, manipulacion=False, mensaje="x"))
+    world = World(issuer=issuer, model=model)
+    _, case_id = world.submit(text=text)
+    assert world.case(case_id)["state"] == state
+    assert len(world.gateway.executed) == (state == "cerrado_reembolsado")
