@@ -1,56 +1,58 @@
 # Warrant
 
 [![ci](https://github.com/janhzarmacias/Warrant/actions/workflows/ci.yml/badge.svg)](https://github.com/janhzarmacias/Warrant/actions/workflows/ci.yml)
-[![licencia](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Agentes que resuelven reclamos y pueden mover dinero, sin perder el control.** Arquitectura de referencia empresarial con identidad delegada, permisos que solo disminuyen y auditoría de punta a punta.
+[Leer en español](README.es.md)
 
-Cuando las empresas despliegan agentes con una cuenta de servicio compartida, nadie puede responder quién autorizó una acción, con qué derechos y en nombre de quién. En Warrant la autoridad viaja con la solicitud y **solo puede reducirse en cada salto**: toda acción queda atada a una persona identificable.
+**Agents that resolve customer claims and can move money, without losing control.** An enterprise reference architecture with delegated identity, permissions that only shrink, and end-to-end audit.
 
-## Qué ofrece
+When companies deploy agents behind a shared service account, nobody can answer who authorized an action, with what rights, or on whose behalf. In Warrant the authority travels with the request and **can only be reduced at each hop**: every action is tied to an identifiable person.
 
-| Capacidad | Cómo |
+## What it offers
+
+| Capability | How |
 |---|---|
-| Identidad delegada | Tokens con la cadena completa (RFC 8693: `sub` y `act`), destinatario único y vigencia corta |
-| Permisos que solo disminuyen | Alcance, monto, pedido y tiempo se recortan en cada salto; ampliarlos se rechaza y se audita |
-| Dinero bajo reglas | Políticas deterministas y versionadas: el modelo propone, la política decide |
-| Humano en el circuito | Cola de aprobación con identidad verificada; nadie aprueba su propio reembolso |
-| Sin pagos duplicados | Idempotencia y recuperación tras caídas; ante la duda, decide una persona |
-| Auditoría | Registro de solo anexar con hashes encadenados |
-| Observabilidad | Una traza por caso, métricas, panel y alertas |
-| Operación | Presupuesto por caso, revocación y manual de operación |
+| Delegated identity | Tokens carrying the full chain (RFC 8693: `sub` and `act`), a single audience and a short lifetime |
+| Permissions that only shrink | Scope, amount, order and time are narrowed at every hop; attempts to widen them are rejected and audited |
+| Money under rules | Deterministic, versioned policies: the model proposes, the policy decides |
+| Human in the loop | Approval queue with verified identity; nobody approves their own refund |
+| No duplicate payments | Idempotency and crash recovery; when in doubt, a person decides |
+| Audit | Append-only log with chained hashes |
+| Observability | One trace per case, metrics, dashboard and alerts |
+| Operations | Per-case budget, revocation and an operations runbook |
 
-## Arquitectura
+## Architecture
 
 ```mermaid
 flowchart LR
-  I[Proveedor de identidad] --> A
-  C[Cliente] -->|token| A[API de casos]
-  A --> S[Supervisor<br/>máquina de estados]
+  I[Identity provider] --> A
+  C[Customer] -->|token| A[Case API]
+  A --> S[Supervisor<br/>state machine]
   S --> T[Triage]
-  S --> O[Pedidos] -->|MCP| M[(Servidor de pedidos)]
-  S --> P[Política] -->|MCP| K[Clearance]
-  S --> Q[Riesgo]
-  S --> R[Reembolso] -->|HTTP| G[Agent Gateway]
-  S --> W[Comunicación]
-  S --> L[(Auditoría)]
-  G -->|aprobación| H[Cola de aprobación] --> U[Operador]
+  S --> O[Orders] -->|MCP| M[(Orders server)]
+  S --> P[Policy] -->|MCP| K[Clearance]
+  S --> Q[Risk]
+  S --> R[Refund] -->|HTTP| G[Agent Gateway]
+  S --> W[Communication]
+  S --> L[(Audit)]
+  G -->|approval| H[Approval queue] --> U[Operator]
   I --> H
 ```
 
-Cada flecha del supervisor lleva un token nuevo y más estrecho: `cliente → supervisor → agente`.
+Every arrow out of the supervisor carries a new, narrower token: `customer → supervisor → agent`.
 
-| Monto (riesgo bajo) | Resultado |
+| Amount (low risk) | Outcome |
 |---|---|
-| Hasta 25 USD | Automático |
-| 25 a 100 USD | Aprobación humana |
-| Más de 100 USD | Escalado a una persona |
+| Up to 25 USD | Automatic |
+| 25 to 100 USD | Human approval |
+| Over 100 USD | Escalated to a person |
 
-Con riesgo medio hace falta aprobación; con riesgo alto se deniega y se revisa. Las cifras son de ejemplo y se cambian en `policies/`, sin tocar código.
+Medium risk requires approval; high risk is denied and reviewed. The figures are examples and are changed in `policies/`, without touching code.
 
-## Empezar
+## Getting started
 
-Requiere Python 3.11 o posterior y git.
+Requires Python 3.11 or later and git.
 
 ```bash
 git clone https://github.com/janhzarmacias/Warrant.git
@@ -58,102 +60,104 @@ cd Warrant
 python -m venv .venv
 ```
 
-Active el entorno (`.venv\Scripts\Activate.ps1` en PowerShell, `source .venv/bin/activate` en Linux o macOS):
+Activate the environment (`.venv\Scripts\Activate.ps1` in PowerShell, `source .venv/bin/activate` on Linux or macOS):
 
 ```bash
 pip install -e ".[dev]"
 python -m warrant.demo
 ```
 
-La demo no necesita Docker ni claves: usa sustitutos en memoria de Agent Gateway y Clearance.
+The demo needs neither Docker nor keys: it uses in-memory stand-ins for Agent Gateway and Clearance.
 
-## Plataforma completa con Docker
+## Full platform with Docker
 
-Keycloak, PostgreSQL, Agent Gateway, API, cola de aprobación, Jaeger, Prometheus y Grafana:
+Keycloak, PostgreSQL, Agent Gateway, API, approval queue, Jaeger, Prometheus and Grafana:
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml up --build --wait
 ```
 
-El primer arranque descarga las imágenes y puede tardar unos 10 minutos; después, unos 3. Verifíquela con datos recién cargados con `python scripts/compose_check.py` (20 comprobaciones) y apáguela borrando los datos de demo con `docker compose -f deploy/compose/docker-compose.yml down -v`.
+The first start downloads the images and can take about 10 minutes; afterwards, about 3. Verify it on fresh data with `python scripts/compose_check.py` (20 checks) and shut it down, deleting the demo data, with `docker compose -f deploy/compose/docker-compose.yml down -v`.
 
-| Servicio | URL | Acceso de demo |
+| Service | URL | Demo access |
 |---|---|---|
-| API de casos | http://localhost:9000/docs | `cliente1` |
-| Cola de aprobación | http://localhost:9002 | `operador` |
-| Panel (Grafana) | http://localhost:3000 | solo lectura |
-| Alertas (Prometheus) | http://localhost:9090/alerts | — |
-| Trazas (Jaeger) | http://localhost:16686 | — |
+| Case API | http://localhost:9000/docs | `cliente1` |
+| Approval queue | http://localhost:9002 | `operador` |
+| Dashboard (Grafana) | http://localhost:3000 | read-only |
+| Alerts (Prometheus) | http://localhost:9090/alerts | none |
+| Traces (Jaeger) | http://localhost:16686 | none |
 | Keycloak | http://localhost:8082 | realm `warrant` |
 
-Los usuarios y contraseñas de demo están en `deploy/keycloak/realm-warrant.json`. Para usar además Clearance como base de conocimiento, ver [integración](docs/integration.md).
+Demo users and passwords are in `deploy/keycloak/realm-warrant.json`. To also use Clearance as the knowledge base, see the [integration guide](docs/integration.md).
 
-## Modelos
+## Models
 
-Los agentes funcionan sin modelo, con reglas. Con uno, Triage clasifica, Riesgo puede **subir** el riesgo y Comunicación redacta; cada salida se valida y, si falla, se usa la regla. Montos, aprobaciones y pagos nunca los decide un modelo, y un reembolso solo se paga sin persona si el modelo está seguro y las reglas no ven otra causa.
+The agents work without a model, using rules. With one, Triage classifies, Risk can **raise** the risk level, and Communication drafts the reply; every output is validated and, if validation fails, the rule is used instead. Amounts, approvals and payments are never decided by a model, and a refund is only paid without a person if the model is confident and the rules see no other cause.
 
-### Resultados
+### Results
 
-Clasificación de reclamos con `gpt-6-luna` en Microsoft Foundry, sobre 160 textos que no se usaron para escribir sus instrucciones:
+Claim classification with `gpt-6-luna` on Microsoft Foundry, over 160 texts that were not used to write its instructions:
 
-| | Reglas | Modelo |
+| | Rules | Model |
 |---|---|---|
-| Categoría correcta | 61 % | **91 %** |
-| Enviados a reembolso sin serlo | 5 de 160 | 1 de 160 |
-| Reclamos válidos resueltos sin persona | 63 de 120 | **106 de 120** |
+| Correct category | 61 % | **91 %** |
+| Sent to refund when they should not have been | 5 of 160 | 1 of 160 |
+| Valid claims resolved without a person | 63 of 120 | **106 of 120** |
 
-Medición del 2026-12-13 con reclamos sintéticos; mediana de 1,5 s por reclamo.
+Measured on 2026-12-13 with synthetic claims; median of 1.5 s per claim.
 
-### Conectar su propio modelo
+### Connect your own model
 
-**Foundry, iniciando sesión** (sin clave ni archivos):
+**Foundry, signing in** (no key, no files):
 
 ```bash
 pip install -e ".[foundry]"
 python scripts/try_foundry.py
 ```
 
-En Windows con el módulo `Az.Accounts`: `.\scripts\try_foundry.ps1`. Su cuenta necesita el rol "Cognitive Services User" o "Foundry User". No se guarda ni la dirección ni la credencial.
+On Windows with the `Az.Accounts` module: `.\scripts\try_foundry.ps1`. Your account needs the "Cognitive Services User" or "Foundry User" role. Neither the address nor the credential is stored.
 
-**Cualquier API compatible con OpenAI:** copie `.env.example` como `.env` (no se sube a git) y complételo. Con Docker, añada `--env-file .env`.
+**Any OpenAI-compatible API:** copy `.env.example` to `.env` (it is not committed to git) and fill it in. With Docker, add `--env-file .env`.
 
-**Sin clave, en local:** `pip install -e ".[local]"` y `WARRANT_TRIAGE=similitud` en `.env`. Compara cada reclamo con los ejemplos de `policies/triage_examples.yaml` usando `multilingual-e5-small` (descarga de unos 450 MB; el texto no sale del equipo). Acierta un 84 % sobre 80 textos nuevos, frente a 57 % de las reglas.
+**No key, locally:** `pip install -e ".[local]"` and `WARRANT_TRIAGE=similitud` in `.env`. It compares each claim with the examples in `policies/triage_examples.yaml` using `multilingual-e5-small` (a download of about 450 MB; the text never leaves the machine). It reaches 84 % on 80 new texts, compared with 57 % for the rules.
 
-## Calidad
+## Quality
 
-Cada cambio pasa en CI las pruebas, el contrato con Agent Gateway, la plataforma completa en Docker, la plantilla de Azure y el escaneo de secretos.
+Every change runs in CI: the tests, the Agent Gateway contract, the full platform in Docker, the Azure template and a secrets scan.
 
-| Suite | Resultado | Umbral |
+| Suite | Result | Threshold |
 |---|---|---|
-| Referencia | 60 de 60 | 90 % |
-| Adversarial: inyección, escalada de privilegios, fugas | 80 de 80 | 0 violaciones |
-| Fiabilidad: caídas, reintentos, reinicios | 20 de 20 | 0 duplicados |
-| Latencia p95, caso automático | 2 s | 20 s |
-| Latencia p95, paso de reembolso | 107 ms | 400 ms |
+| Reference | 60 of 60 | 90 % |
+| Adversarial: injection, privilege escalation, leaks | 80 of 80 | 0 violations |
+| Reliability: crashes, retries, restarts | 20 of 20 | 0 duplicates |
+| p95 latency, automatic case | 2 s | 20 s |
+| p95 latency, refund step | 107 ms | 400 ms |
 
-Las latencias son de una prueba ligera en una máquina, sin modelo ([mediciones](docs/measurements.md)).
+Latencies come from a light load test on a single machine, without a model ([measurements](docs/measurements.md)).
 
 ```bash
 pytest --cov
 PYTHONPATH="services:." python -m evals.runners.adversarial
 ```
 
-En PowerShell, primero `$env:PYTHONPATH="services;."`. Las otras suites son `evals.runners.reference` y `evals.runners.reliability`.
+In PowerShell, first run `$env:PYTHONPATH="services;."`. The other suites are `evals.runners.reference` and `evals.runners.reliability`.
 
-## Despliegue en Azure
+## Azure deployment
 
-La referencia en [`deploy/azure`](deploy/azure/README.md) describe Container Apps, API Management, Key Vault, Entra ID, PostgreSQL y Application Insights en Bicep, con su costo estimado. La plantilla se compila en CI.
+The reference in [`deploy/azure`](deploy/azure/README.md) describes Container Apps, API Management, Key Vault, Entra ID, PostgreSQL and Application Insights in Bicep, with an estimated cost. The template compiles in CI.
 
-## Alcance
+## Scope
 
-Warrant usa datos sintéticos y pagos simulados: está pensado para diseñar, probar y gobernar cadenas de agentes. Antes de llevarlo a una organización, revise las condiciones del [modelo de amenazas](docs/threat-model.md) y de la [referencia de Azure](deploy/azure/README.md).
+Warrant uses synthetic data and simulated payments: it is meant for designing, testing and governing agent chains. Before taking it to an organization, review the conditions in the [threat model](docs/threat-model.md) and the [Azure reference](deploy/azure/README.md).
 
-## Documentación
+## Documentation
 
-[Manual de operación](docs/runbook.md) · [Modelo de amenazas](docs/threat-model.md) · [Integración](docs/integration.md) · [Requisitos y trazabilidad](docs/requirements.md) · [Decisiones de arquitectura](docs/adr/)
+The documentation is in Spanish.
 
-## Proyectos relacionados
+[Operations runbook](docs/runbook.md) · [Threat model](docs/threat-model.md) · [Integration](docs/integration.md) · [Requirements and traceability](docs/requirements.md) · [Architecture decisions](docs/adr/)
 
-[Clearance](https://github.com/janhzarmacias/Clearance-RAG), conocimiento con permisos aplicados en la base de datos, y [Agent Gateway](https://github.com/janhzarmacias/Agent-Gateway), ejecución controlada de acciones.
+## Related projects
 
-Licencia [MIT](LICENSE).
+[Clearance](https://github.com/janhzarmacias/Clearance-RAG), knowledge with permissions enforced in the database, and [Agent Gateway](https://github.com/janhzarmacias/Agent-Gateway), controlled execution of actions.
+
+[MIT](LICENSE) license.
