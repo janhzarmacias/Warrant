@@ -1,6 +1,6 @@
 <#
 Despliega la referencia en Azure. GENERA COSTO (ver README.md). Requiere Azure CLI con sesión iniciada,
-el entorno virtual del proyecto y Agent Gateway en su rama warrant-0.2.
+el entorno virtual del proyecto y Agent Gateway (rama main).
     ./deploy/azure/deploy.ps1 -ResourceGroup warrant-rg -ApiClientId <guid>
 #>
 param(

@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: janhzarmacias/Agent-Gateway
-          ref: 4ad09956f353a0ddab1798a19da358ffa9915b7e  # rama warrant-0.2 de Agent Gateway
+          ref: 4ad09956f353a0ddab1798a19da358ffa9915b7e  # incluido en main de Agent Gateway
           path: gateway
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }

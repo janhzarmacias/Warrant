@@ -17,7 +17,7 @@ Verificado el 2026-12-12 leyendo `docs/mcp.md` y `mcp_server.py` de Clearance (c
 
 ## Cambios de 0.2 en los otros repositorios
 
-Están en la rama `warrant-0.2` de cada repositorio.
+Fusionados en `main` de cada repositorio (pull request #1).
 
 | Repositorio | Commit | Cambio |
 |---|---|---|
@@ -38,7 +38,7 @@ Solo un rechazo por regla de argumentos deniega el reclamo; cualquier otro, y la
 
 ## Clearance
 
-No forma parte del compose de Warrant. Con Warrant ya levantado, en la carpeta de Clearance (rama `warrant-0.2`):
+No forma parte del compose de Warrant. Con Warrant ya levantado, en la carpeta de Clearance:
 
 ```powershell
 $env:WARRANT_DIR="<carpeta de Warrant>"

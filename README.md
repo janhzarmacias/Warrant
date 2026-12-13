@@ -29,7 +29,7 @@ Keycloak, PostgreSQL, Agent Gateway, Jaeger, Prometheus, Grafana, API y cola de 
 docker compose -f deploy/compose/docker-compose.yml up --build --wait
 ```
 
-Descarga Agent Gateway desde GitHub (rama `warrant-0.2`). El primer arranque baja las imágenes y puede tardar unos 10 minutos; después, unos 3. Para comprobarla, con datos recién cargados: `python scripts/compose_check.py`. Para apagarla y borrar los datos de demo: `docker compose -f deploy/compose/docker-compose.yml down -v`.
+Descarga Agent Gateway desde GitHub, fijado a un commit. El primer arranque baja las imágenes y puede tardar unos 10 minutos; después, unos 3. Para comprobarla, con datos recién cargados: `python scripts/compose_check.py`. Para apagarla y borrar los datos de demo: `docker compose -f deploy/compose/docker-compose.yml down -v`.
 
 | Servicio | URL | Usuario de demo |
 |---|---|---|
@@ -140,4 +140,4 @@ Más: [manual de operación](docs/runbook.md) · [amenazas](docs/threat-model.md
 
 ## Proyectos relacionados y licencia
 
-[Clearance](https://github.com/janhzarmacias/Clearance-RAG) (conocimiento con permisos) y [Agent Gateway](https://github.com/janhzarmacias/Agent-Gateway) (acciones controladas); Warrant usa la rama `warrant-0.2` de ambos. Licencia [MIT](LICENSE).
+[Clearance](https://github.com/janhzarmacias/Clearance-RAG) (conocimiento con permisos) y [Agent Gateway](https://github.com/janhzarmacias/Agent-Gateway) (acciones controladas). Licencia [MIT](LICENSE).

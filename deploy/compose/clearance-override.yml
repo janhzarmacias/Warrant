@@ -1,4 +1,4 @@
-# Hace que Clearance (rama warrant-0.2) acepte los tokens delegados de Warrant y tenga su política.
+# Hace que Clearance (main) acepte los tokens delegados de Warrant y tenga su política.
 # Primero levantar Warrant (crea la clave). Después, desde la carpeta de Clearance:
 #   docker compose -f docker-compose.yml -f "$WARRANT_DIR/deploy/compose/clearance-override.yml" up -d --build --wait
 # Para retirarlo: `docker compose up -d --wait` (la sincronización quita el documento).
