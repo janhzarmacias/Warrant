@@ -9,6 +9,7 @@ Si su organización rechaza el inicio de sesión, puede teclear una clave del re
 Envía a su modelo 80 reclamos sintéticos (evals/datasets/triage_final.jsonl) y resuelve un caso.
 """
 import json
+import os
 import statistics
 import sys
 import time
@@ -112,8 +113,11 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     url = base_url(input("Dirección del recurso de Foundry (https://...): "))
     name = input("Nombre de la implementación (deployment): ").strip()
-    key = getpass("Clave del recurso (opcional; Enter para iniciar sesión en el navegador): ").strip()
-    if key:
+    ready = os.environ.get("FOUNDRY_TOKEN", "")  # lo pone try_foundry.ps1 solo para este proceso
+    key = "" if ready else getpass("Clave del recurso (opcional; Enter para iniciar sesión en el navegador): ").strip()
+    if ready:
+        model = ChatModel(url, "", name, timeout=60, token=lambda: ready)
+    elif key:
         model = ChatModel(url, key, name, timeout=60)
     else:
         providers = sign_in(input("Id del inquilino (Enter para el predeterminado): ").strip())
