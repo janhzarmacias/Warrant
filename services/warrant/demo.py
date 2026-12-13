@@ -27,13 +27,13 @@ CLAIMS = [
 ]
 
 
-def build() -> tuple[Supervisor, SimulatedGateway]:
+def build(model=None) -> tuple[Supervisor, SimulatedGateway]:
     store = Store(make_engine("sqlite://"))
     store.init_schema()
     seed(store, date.today())
     issuer, gateway = TokenIssuer(), SimulatedGateway()
     supervisor = Supervisor(
-        store=store, audit=AuditLog(store), issuer=issuer, gateway=gateway,
+        store=store, audit=AuditLog(store), issuer=issuer, gateway=gateway, model=model,
         orders=InProcessOrders(OrderService(store, issuer.verifier)),
         knowledge=LocalKnowledge(root() / "policies" / "knowledge"),
         policy=RefundPolicy.load(root() / "policies" / "refunds.yaml"))

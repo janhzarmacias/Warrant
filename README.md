@@ -29,6 +29,32 @@ Necesita Agent Gateway en su rama `warrant-0.2` (por defecto en `../Agent-Gatewa
 
 Los usuarios de demo y sus contraseñas están en `deploy/keycloak/realm-warrant.json`.
 
+## Con un modelo (Foundry u otro compatible con OpenAI)
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Complete `.env` (no se sube a git) y ejecute:
+
+```powershell
+.venv\Scripts\python -m evals.runners.triage
+```
+
+```powershell
+.venv\Scripts\python scripts\try_model.py "La pantalla no enciende desde que abrí la caja."
+```
+
+| Agente | Qué hace el modelo | Si falla |
+|---|---|---|
+| Triage | Elige una categoría de la lista | Reglas |
+| Riesgo | Puede **subir** el riesgo si ve manipulación | Reglas |
+| Comunicación | Redacta; se rechaza si inventa montos, plazos o estados | Plantilla |
+
+Montos, aprobaciones y pagos siguen siendo deterministas. Con Docker: añadir `--env-file .env` al `docker compose ... up`.
+
+Línea base sin modelo sobre `evals/datasets/triage_varied.jsonl` (42 textos con redacciones libres): **las reglas aciertan 12 (29 %)**. **Aún no se ha medido con un modelo real.**
+
 ## Flujo
 
 ```mermaid

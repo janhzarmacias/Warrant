@@ -19,6 +19,12 @@ x-warrant: &warrant
     CLEARANCE_MCP_URL: ${CLEARANCE_MCP_URL:-}
     # Solo para la prueba de carga: más datos sintéticos y tokens sin contraseña.
     SEED_CUSTOMERS: ${SEED_CUSTOMERS:-5}
+    # Modelo opcional: compose los toma del entorno o de `--env-file .env`.
+    MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+    MODEL_API_KEY: ${MODEL_API_KEY:-}
+    MODEL_NAME: ${MODEL_NAME:-}
+    MODEL_PRICE_INPUT: ${MODEL_PRICE_INPUT:-0}
+    MODEL_PRICE_OUTPUT: ${MODEL_PRICE_OUTPUT:-0}
     WARRANT_DEMO_LOGIN: ${WARRANT_DEMO_LOGIN:-0}
   volumes: [keys:/keys, public:/public]
   extra_hosts: ["host.docker.internal:host-gateway"]

@@ -1,6 +1,6 @@
 # ADR 012: Sin modelos en los agentes, por ahora
 
-**Estado:** aceptado (2026-12-12)
+**Estado:** reemplazado en parte (2026-12-12): el modelo es opcional
 
 **Contexto.** La especificación prevé modelos con enrutamiento por costo. El flujo actual se resuelve con reglas, y quien evalúa el proyecto debe poder ejecutarlo sin claves.
 
@@ -9,3 +9,9 @@
 **Alternativas.** *Un modelo para todo* o *enrutamiento por dificultad:* requieren suites con texto variado y un juez calibrado que no existen.
 
 **Consecuencias.** Bien: determinista y sin costo. Mal: **costo medio de 0 USD no informa nada**, la clasificación es frágil y las latencias no representan un sistema con LLM.
+
+## Revisión: modelo opcional en Triage, Riesgo y Comunicación
+
+Con `MODEL_NAME` configurado, esos tres agentes usan un modelo y las reglas quedan de respaldo; sin él, nada cambia. El modelo no decide montos, no baja el riesgo y no tiene herramientas. El texto del cliente llega a Triage y Riesgo delimitado como dato; Comunicación sigue sin recibirlo. Las reglas acertaban 12 de 42 textos variados.
+
+Pendiente: medir con un modelo real; calibrar con textos escritos por otras personas; la protección del mensaje es heurística y puede dejar pasar una redacción engañosa; Política depende del modelo que se configure en Clearance; Azure aún no pasa estas variables.

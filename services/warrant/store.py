@@ -198,6 +198,10 @@ class Store:
             row = conn.execute(select(cases.c.calls, cases.c.cost_usd).where(cases.c.id == case_id)).one()
         return row.calls, row.cost_usd
 
+    def add_cost(self, case_id: str, cost) -> None:
+        with self.engine.begin() as conn:
+            conn.execute(update(cases).where(cases.c.id == case_id).values(cost_usd=cases.c.cost_usd + cost))
+
     def record_run(self, case_id: str, agent: str, result: str, attempt: int, duration_ms: float, cost) -> None:
         with self.engine.begin() as conn:
             conn.execute(insert(agent_runs).values(

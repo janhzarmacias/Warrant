@@ -29,6 +29,8 @@ Supuesto: el texto del cliente, los documentos y las salidas de agentes no son c
 | Token de Keycloak de un cliente | Vale mientras no venza (5 min) |
 | Inundación de casos | La API no limita la frecuencia |
 | Métricas y Grafana sin autenticación | Solo agregados y solo en 127.0.0.1 |
+| Con modelo: el texto del cliente sale a un servicio externo | Solo datos sintéticos; en real haría falta revisar residencia y retención |
+| Con modelo: un reclamo manipula la categoría o la redacción | La categoría solo elige entre reglas deterministas; la redacción se valida con una heurística |
 | Heurística de instrucciones evadible | Aceptado: no es un control de autorización (ADR 011) |
 | El agente conserva un token estático para consultar aprobaciones | Solo lectura de sus propias aprobaciones |
 | Demo sin TLS y con contraseñas conocidas | Puertos solo en 127.0.0.1; no desplegar así |

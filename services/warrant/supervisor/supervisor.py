@@ -18,6 +18,7 @@ from opentelemetry import trace
 
 from ..agents.base import COMMUNICATION, ORDERS, POLICY, REFUND, RISK, TRIAGE, AgentSpec
 from ..agents.communication import CommunicationAgent
+from ..agents.model_agents import ModelCommunication, ModelRisk, ModelTriage
 from ..agents.orders import OrdersAgent
 from ..agents.policy import PolicyAgent
 from ..agents.refund import RefundAgent
@@ -36,6 +37,7 @@ from ..identity import Grant, TokenIssuer
 from ..integrations.gateway import ActionGateway
 from ..integrations.knowledge import KnowledgeBase
 from ..integrations.orders import OrdersGateway
+from ..llm import ChatModel, metered
 from ..policy import RefundPolicy
 from ..store import Store
 from ..telemetry import propagator
@@ -57,7 +59,7 @@ class Supervisor:
                  knowledge: KnowledgeBase, gateway: ActionGateway, policy: RefundPolicy,
                  today: Callable[[], date] = date.today, sleep: Callable[[float], None] = time.sleep,
                  attempts: int = 3, risk_rules: Path | None = None, step_timeout: float = 15,
-                 tracer_provider=None, budget: Budget | None = None) -> None:
+                 tracer_provider=None, budget: Budget | None = None, model: ChatModel | None = None) -> None:
         self.store, self.audit, self.issuer, self.policy = store, audit, issuer, policy
         self.today, self.sleep, self.attempts = today, sleep, attempts
         self.gateway = gateway
@@ -65,9 +67,14 @@ class Supervisor:
         self.orders = OrdersAgent(orders)
         self.knowledge = PolicyAgent(knowledge)
         self.refunds = RefundAgent(gateway, issuer.verifier)
-        self.risk = RiskAgent(orders, risk_rules or Path(__file__).resolve().parents[3] / RISK_RULES)
+        self.risk_file = risk_rules or Path(__file__).resolve().parents[3] / RISK_RULES
+        self.risk = RiskAgent(orders, self.risk_file)
         self.communication = CommunicationAgent()
         self.budget = budget or Budget.load(Path(__file__).resolve().parents[3] / BUDGET)
+        if model is not None:  # sin modelo, los agentes deciden por reglas
+            self.triage = ModelTriage(model)
+            self.risk = ModelRisk(orders, self.risk_file, model)
+            self.communication = ModelCommunication(model)
         self.step_timeout = step_timeout
         self.tracer = trace.get_tracer("warrant", tracer_provider=tracer_provider)
         self._pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="agente")
@@ -373,10 +380,11 @@ class Supervisor:
             price = self._spend(case_id, agent.name)
             started = time.perf_counter()
             try:
-                with self.tracer.start_as_current_span(f"agente.{name}", attributes={
+                with metered() as used, self.tracer.start_as_current_span(f"agente.{name}", attributes={
                         "warrant.case_id": case_id, "warrant.agent": agent.name,
                         "warrant.subject": grant.subject, "warrant.attempt": attempt}):
                     output = model.model_validate(self._with_timeout(run, token).model_dump())
+                price = self._charge(case_id, price, used)
                 self._log_run(case_id, agent.name, "ok", attempt, started, price)
                 break
             except TransientError:
@@ -388,6 +396,12 @@ class Supervisor:
         self.store.save_step(case_id, name, output.model_dump(mode="json"))
         self.audit.record(case_id, f"agente.{name}", acting)
         return output
+
+    def _charge(self, case_id: str, price, used):
+        """Suma el costo real del modelo; la siguiente invocación comprueba el presupuesto."""
+        if used.cost_usd:
+            self.store.add_cost(case_id, used.cost_usd)
+        return price + used.cost_usd
 
     def _log_run(self, case_id: str, agent: str, result: str, attempt: int, started: float, cost) -> None:
         self.store.record_run(case_id, agent, result, attempt, (time.perf_counter() - started) * 1000, cost)
@@ -410,13 +424,14 @@ class Supervisor:
         saved = self.store.get_step(case_id, "riesgo")
         risk = RiskResult.model_validate(saved) if saved else None
         started = time.perf_counter()
-        with self.tracer.start_as_current_span("agente.comunicacion", attributes={
+        with metered() as used, self.tracer.start_as_current_span("agente.comunicacion", attributes={
                 "warrant.case_id": case_id, "warrant.agent": COMMUNICATION.name}):
             draft: Draft = self.communication.run(
                 state, decision.amount if decision else None, self.policy.currency, reason, risk)
         # La respuesta se redacta siempre, también al agotar el presupuesto: solo se contabiliza.
         price = self.budget.price(COMMUNICATION.name)
         self.store.consume(case_id, price)
+        price = self._charge(case_id, price, used)
         self._log_run(case_id, COMMUNICATION.name, "ok", 1, started, price)
         status = "borrador" if draft.requires_review else "enviado"
         self.store.transition(case_id, state, message=draft.text, message_status=status)

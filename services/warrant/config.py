@@ -11,6 +11,7 @@ from .identity import TokenIssuer
 from .integrations.gateway import HttpGateway, SimulatedGateway
 from .integrations.knowledge import ClearanceKnowledge, LocalKnowledge
 from .integrations.orders import InProcessOrders, McpOrders
+from .llm import ChatModel, load_env
 from .mcp_orders.service import OrderService
 from .oidc import KeycloakVerifier
 from .policy import RefundPolicy
@@ -39,6 +40,7 @@ def keycloak() -> KeycloakVerifier | None:
 
 
 def build_supervisor() -> Supervisor:
+    load_env(root() / ".env")
     env = os.environ
     store = Store(make_engine(database_url()))
     store.init_schema()
@@ -54,4 +56,5 @@ def build_supervisor() -> Supervisor:
     return Supervisor(store=store, audit=AuditLog(store), issuer=issuer, orders=orders,
                       knowledge=knowledge, gateway=gateway, policy=policy,
                       risk_rules=root() / "policies" / "risk.yaml",
-                      budget=Budget.load(root() / "policies" / "budget.yaml"))
+                      budget=Budget.load(root() / "policies" / "budget.yaml"),
+                      model=ChatModel.from_env())
