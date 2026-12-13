@@ -21,3 +21,9 @@ Pendiente: medir con un modelo real; calibrar con textos escritos por otras pers
 **Contexto.** Las reglas aciertan entre 57 % y 65 % sobre redacciones nuevas. **Decisión.** Con `WARRANT_TRIAGE=similitud`, lo que las reglas no reconocen se compara con ejemplos usando `multilingual-e5-small` local (84 % en 80 textos nuevos). Solo se paga sin persona cuando reglas y ejemplos coinciden con claridad. **Alternativa.** Un modelo generativo: mejor comprensión, pero exige clave y costo por caso. **Consecuencias.** Bien: sin claves y sin enviar texto fuera. Mal: descarga de unos 450 MB, más aprobaciones humanas, el margen se eligió con datos sintéticos, y la imagen de Docker no incluye esta dependencia.
 
 El control de confirmación no se aplica a la clasificación de un modelo generativo (`MODEL_NAME`): queda por decidir cuando se mida.
+
+## Medición con un modelo real (2026-12-13)
+
+`gpt-6-luna` acertó 74 de 80 reclamos (92 %) sin mandar a reembolso ninguno que debiera ver una persona, con mediana de 1 s. Las reglas, 46. Una sola ejecución con datos sintéticos.
+
+**Sigue abierto:** el control de confirmación solo cubre la similitud. Con modelo, la categoría que este elige puede pagar sola hasta el límite automático; convendría exigir acuerdo con otra señal, o aceptar ese riesgo por escrito, antes de usarlo con dinero real.

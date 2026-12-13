@@ -75,6 +75,18 @@ python scripts/try_foundry.py
 
 En Windows con el módulo `Az.Accounts` de PowerShell se puede usar `.\scripts\try_foundry.ps1`, que inicia sesión con ese módulo y no escribe archivos. El script pide la dirección del recurso y el nombre de la implementación, abre el navegador para iniciar sesión con Microsoft Entra ID y no guarda nada. Si su organización rechaza el inicio de sesión, se puede teclear la clave del recurso, que no se muestra ni se guarda. Con inicio de sesión, su cuenta necesita el rol "Cognitive Services User" o "Foundry User" en el recurso.
 
+### Resultado con un modelo real
+
+Medido el 2026-12-13 con `gpt-6-luna` en Microsoft Foundry, sobre los 80 reclamos de `evals/datasets/triage_final.jsonl`:
+
+| Clasificación | Aciertos | Mal enviados a reembolso |
+|---|---|---|
+| Reglas | 46 (57 %) | 4 |
+| Similitud local | 67 (84 %) | — ver más abajo |
+| `gpt-6-luna` | **74 (92 %)** | **0** |
+
+Mediana de 1 s por reclamo y unos 236 tokens (217 de entrada y 19 de salida); un caso completo acabó en reembolso simulado con la respuesta redactada por el modelo. Es **una sola ejecución** sobre reclamos inventados por otro modelo, no de clientes. No se calculó el costo en dinero.
+
 ## Sin clave: clasificación por similitud
 
 ```powershell
@@ -141,7 +153,7 @@ PYTHONPATH="services:." python -m evals.runners.reliability
 
 ## Qué falta
 
-- Medir con un modelo generativo real (ADR 012).
+- Medir el modelo en Riesgo y Comunicación con un conjunto propio, y calcular el costo por caso (ADR 012).
 - Desplegar la [referencia de Azure](deploy/azure/README.md): la plantilla compila pero **no se ha desplegado**.
 - Alta disponibilidad, rotación de claves, TLS y escaneo y firma de imágenes: nada de esto está, y por eso no es para producción.
 
