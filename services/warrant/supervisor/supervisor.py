@@ -59,11 +59,12 @@ class Supervisor:
                  knowledge: KnowledgeBase, gateway: ActionGateway, policy: RefundPolicy,
                  today: Callable[[], date] = date.today, sleep: Callable[[float], None] = time.sleep,
                  attempts: int = 3, risk_rules: Path | None = None, step_timeout: float = 15,
-                 tracer_provider=None, budget: Budget | None = None, model: ChatModel | None = None) -> None:
+                 tracer_provider=None, budget: Budget | None = None, model: ChatModel | None = None,
+                 triage: TriageAgent | None = None) -> None:
         self.store, self.audit, self.issuer, self.policy = store, audit, issuer, policy
         self.today, self.sleep, self.attempts = today, sleep, attempts
         self.gateway = gateway
-        self.triage = TriageAgent()
+        self.triage = triage or TriageAgent()
         self.orders = OrdersAgent(orders)
         self.knowledge = PolicyAgent(knowledge)
         self.refunds = RefundAgent(gateway, issuer.verifier)

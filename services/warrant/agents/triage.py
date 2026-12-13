@@ -63,10 +63,15 @@ def _normalize(value: str) -> str:
     return re.sub(r"(\w)\1{2,}", r"\1\1", plain)  # "rrrroto" -> "rroto"
 
 
+def rule_matches(claim_text: str) -> list[Category]:
+    """Causas que las reglas reconocen en el texto (ninguna, una o varias)."""
+    text = re.sub(_NEGATED, " ", _normalize(claim_text))
+    return [c for c, patterns in _PATTERNS.items() if any(re.search(p, text) for p in patterns)]
+
+
 class TriageAgent:
     def run(self, claim_text: str) -> TriageResult:
-        text = re.sub(_NEGATED, " ", _normalize(claim_text))
-        matches = [c for c, patterns in _PATTERNS.items() if any(re.search(p, text) for p in patterns)]
+        matches = rule_matches(claim_text)
         # Sin señal clara o con varias a la vez: decide una persona.
         category = matches[0] if len(matches) == 1 else Category.OTHER
         return TriageResult(category=category, route="persona" if category is Category.OTHER else "reembolso")

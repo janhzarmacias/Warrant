@@ -1,0 +1,88 @@
+# Ejemplos para la clasificación por similitud. Añada redacciones de su negocio.
+# No copie aquí textos de evals/datasets/: dejarían de servir para medir.
+producto_danado:
+  - El artículo vino en mal estado.
+  - Lo que me enviaron está estropeado.
+  - El aparato no arranca.
+  - Se quedó sin funcionar al primer uso.
+  - Hace un ruido raro y no responde.
+  - Viene con un golpe en un costado.
+  - La tela tiene un agujero.
+  - Faltan piezas dentro de la caja.
+  - Llegó sin un accesorio que debía incluir.
+  - Se le rompió el mango.
+  - La costura se abrió.
+  - El envase venía derramado.
+  - La superficie está marcada y con raspones.
+  - No carga la batería.
+  - La imagen se ve con rayas.
+  - Vino defectuoso de fábrica.
+  - Una parte está doblada y no encaja.
+  - El producto pierde líquido.
+  - The item arrived in bad condition.
+  - It stopped working right away.
+  - A part is missing from the box.
+  - There is a hole in the fabric.
+entrega_tardia:
+  - Mi compra no ha llegado todavía.
+  - Llevo días esperando el envío.
+  - Ya pasó la fecha de entrega y no tengo nada.
+  - El rastreo no se actualiza desde hace días.
+  - El paquete está detenido en el almacén.
+  - Me cambiaron otra vez la fecha de entrega.
+  - Lo entregaron mucho después de lo acordado.
+  - Cuándo van a entregar mi pedido, ya debería estar aquí.
+  - El envío rápido no fue rápido.
+  - Dice entregado pero no me ha llegado.
+  - El mensajero no pasó.
+  - Llegó cuando ya no me servía.
+  - Se demoraron semanas en traerlo.
+  - Sigue en tránsito y no avanza.
+  - My package has not arrived yet.
+  - The delivery date keeps changing.
+  - It came much later than promised.
+  - Tracking is stuck.
+cobro_duplicado:
+  - Me cobraron más de una vez la misma compra.
+  - En el banco sale el pago repetido.
+  - Tengo dos movimientos iguales por un solo pedido.
+  - Se descontó dos veces de mi cuenta.
+  - Aparece un segundo cargo de la misma orden.
+  - Pagué una sola vez y me descontaron doble.
+  - La aplicación falló, reintenté y me cobró otra vez.
+  - Hay un cobro repetido en mi estado de cuenta.
+  - El importe se cargó por duplicado.
+  - I was billed more than once for one order.
+  - There are two identical charges on my card.
+  - The payment went through twice.
+otro:
+  - Quiero cambiar la talla.
+  - Me enviaron un color distinto al que pedí.
+  - Cómo hago una devolución porque no me convenció.
+  - Necesito la factura.
+  - No puedo entrar a mi cuenta.
+  - Olvidé mi contraseña.
+  - El cupón no me deja aplicarlo.
+  - La página web no carga bien.
+  - La aplicación falla al navegar.
+  - Quiero dar de baja la suscripción.
+  - Tienen disponibilidad de este artículo.
+  - Qué garantía ofrecen.
+  - Cuáles son las medidas del producto.
+  - Cuál es el horario de la tienda.
+  - Quiero modificar la dirección de envío.
+  - Me cobraron un envío que no esperaba.
+  - No reconozco este cargo, yo no compré nada.
+  - El precio está más barato ahora.
+  - No me llegó el correo de confirmación.
+  - No he recibido el código digital en mi email.
+  - Todo perfecto, gracias por el buen servicio.
+  - Llegó antes de tiempo y en buen estado.
+  - El producto está bien pero no era lo que imaginaba.
+  - Buenos días, tengo una consulta.
+  - Ya no quiero el pedido, quiero anularlo.
+  - Cuánto demora en reflejarse una devolución.
+  - How do I get an invoice.
+  - I want to return it because I changed my mind.
+  - I cannot log in to my account.
+  - Do you have this in another size.

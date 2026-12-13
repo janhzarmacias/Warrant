@@ -9,7 +9,7 @@ from pathlib import Path
 
 from warrant.agents.model_agents import ModelTriage
 from warrant.agents.triage import TriageAgent
-from warrant.config import root
+from warrant.config import local_triage, root
 from warrant.llm import ChatModel, load_env, metered
 
 
@@ -37,11 +37,14 @@ def measure(name: str, agent, cases: list[dict]) -> None:
 def main() -> None:
     load_env(root() / ".env")
     model = ChatModel.from_env()
+    similar = local_triage()
     for title, name in SETS:
         path = Path(__file__).resolve().parents[1] / "datasets" / name
         cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
         print(f"== {title} ({name})")
         measure("reglas", TriageAgent(), cases)
+        if similar is not None:
+            measure("similitud", similar, cases)
         if model is not None:
             measure(f"modelo {model.name}", ModelTriage(model), cases)
     if model is None:

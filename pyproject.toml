@@ -14,6 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+local = ["fastembed>=0.6"]  # triage por similitud, sin claves
 dev = ["pytest>=8", "pytest-cov>=5"]
 
 [tool.setuptools.packages.find]

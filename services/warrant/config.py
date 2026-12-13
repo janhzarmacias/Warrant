@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from .agents.similarity import SimilarTriage, local_embedder
 from .audit import AuditLog
 from .budget import Budget
 from .identity import TokenIssuer
@@ -39,6 +40,13 @@ def keycloak() -> KeycloakVerifier | None:
     return KeycloakVerifier(issuer, os.environ["KEYCLOAK_JWKS_URL"], audience)
 
 
+def local_triage() -> SimilarTriage | None:
+    """`WARRANT_TRIAGE=similitud`: clasificación con un modelo local. Un `MODEL_NAME` tiene prioridad."""
+    if os.environ.get("WARRANT_TRIAGE") != "similitud":
+        return None
+    return SimilarTriage(local_embedder(), root() / "policies" / "triage_examples.yaml")
+
+
 def build_supervisor() -> Supervisor:
     load_env(root() / ".env")
     env = os.environ
@@ -57,4 +65,4 @@ def build_supervisor() -> Supervisor:
                       knowledge=knowledge, gateway=gateway, policy=policy,
                       risk_rules=root() / "policies" / "risk.yaml",
                       budget=Budget.load(root() / "policies" / "budget.yaml"),
-                      model=ChatModel.from_env())
+                      model=ChatModel.from_env(), triage=local_triage())
