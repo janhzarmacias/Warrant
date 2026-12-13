@@ -1,0 +1,8 @@
+# Falsos positivos revisados, uno por uno. Un hallazgo nuevo sigue fallando la CI.
+
+# Id público del rol integrado de Azure "Key Vault Secrets User".
+65a9d95e6630267f8479bb01d1c1913b28daf306:deploy/azure/main.bicep:generic-api-key:23
+# SHA-256 del token de demo "demo-token-warrant" (solo sirve en la demo local).
+7135b63579c568d3f8988528519bef18be432c86:policies/gateway.yaml:generic-api-key:16
+# Ejemplo antiguo de curl con la credencial de demo del compose.
+e8b36f0b819d89c3ebdd2996c5f5a18589ccf311:docs/integration.md:curl-auth-header:23
