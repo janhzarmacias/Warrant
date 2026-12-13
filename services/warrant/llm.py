@@ -72,7 +72,8 @@ def load_env(path: Path) -> None:
 class ChatModel:
     def __init__(self, base_url: str, api_key: str, name: str, price_input: str = "0", price_output: str = "0",
                  timeout: float = 10, client: httpx.Client | None = None,
-                 token: Callable[[], str] | None = None) -> None:
+                 token: Callable[[], str] | None = None, api: str = "chat") -> None:
+        self.api = api  # "chat" (chat/completions) o "responses"
         self.name = name
         self.prices = (Decimal(price_input or "0"), Decimal(price_output or "0"))
         self._headers = {"api-key": api_key, "Authorization": f"Bearer {api_key}"} if api_key else {}
@@ -87,27 +88,39 @@ class ChatModel:
         return cls(env["MODEL_BASE_URL"], env.get("MODEL_API_KEY", ""), env["MODEL_NAME"],
                    env.get("MODEL_PRICE_INPUT", "0"), env.get("MODEL_PRICE_OUTPUT", "0"))
 
-    def json(self, system: str, user: str, schema: dict) -> dict:
-        body = {
+    def _request(self, system: str, user: str, schema: dict) -> tuple[str, dict]:
+        """Ruta y cuerpo según la API: algunos modelos o recursos solo ofrecen una de las dos."""
+        shape = {"type": "object", "additionalProperties": False, "required": list(schema), "properties": schema}
+        if self.api == "responses":
+            return "responses", {
+                "model": self.name, "instructions": system, "input": user,
+                "text": {"format": {"type": "json_schema", "name": "respuesta", "strict": True, "schema": shape}}}
+        return "chat/completions", {
             "model": self.name,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "response_format": {"type": "json_schema", "json_schema": {
-                "name": "respuesta", "strict": True,
-                "schema": {"type": "object", "additionalProperties": False, "required": list(schema),
-                           "properties": schema}}},
-        }
+            "response_format": {"type": "json_schema",
+                                "json_schema": {"name": "respuesta", "strict": True, "schema": shape}}}
+
+    def _text(self, data: dict) -> str:
+        if self.api == "responses":
+            return next(part["text"] for item in data["output"] if item.get("type") == "message"
+                        for part in item["content"] if part.get("type") == "output_text")
+        return data["choices"][0]["message"]["content"]
+
+    def json(self, system: str, user: str, schema: dict) -> dict:
+        path, body = self._request(system, user, schema)
         meter = _meter.get() or Meter()
         meter.calls += 1
         try:
             headers = {"Authorization": f"Bearer {self._token()}"} if self._token else self._headers
-            response = self.client.post("chat/completions", json=body, headers=headers)
+            response = self.client.post(path, json=body, headers=headers)
             response.raise_for_status()
             data = response.json()
             self._count(meter, data.get("usage") or {})
-            answer = json.loads(data["choices"][0]["message"]["content"])
+            answer = json.loads(self._text(data))
             if not isinstance(answer, dict):
                 raise TypeError("no es un objeto")
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, StopIteration) as exc:
             meter.failures += 1
             status = getattr(getattr(exc, "response", None), "status_code", "")
             log.warning("modelo no disponible (%s %s); se usan las reglas", type(exc).__name__, status)
@@ -117,7 +130,8 @@ class ChatModel:
         return answer
 
     def _count(self, meter: Meter, usage: dict) -> None:
-        tokens_in, tokens_out = int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+        tokens_in = int(usage.get("prompt_tokens", usage.get("input_tokens", 0)))
+        tokens_out = int(usage.get("completion_tokens", usage.get("output_tokens", 0)))
         cost = (tokens_in * self.prices[0] + tokens_out * self.prices[1]) / Decimal(1_000_000)
         meter.input_tokens += tokens_in
         meter.output_tokens += tokens_out
