@@ -109,10 +109,17 @@ def signed_in_model(url: str, name: str, providers: list) -> ChatModel:
     return ChatModel(url, "", name, timeout=60, token=providers[-1])
 
 
+def ask(question: str) -> str:
+    """Repite si se envía vacío (p. ej., un Enter que sobra al elegir cuenta)."""
+    while not (answer := input(question).strip()):
+        pass
+    return answer
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    url = base_url(input("Dirección del recurso de Foundry (https://...): "))
-    name = input("Nombre de la implementación (deployment): ").strip()
+    url = base_url(ask("Dirección del recurso de Foundry (https://...): "))
+    name = ask("Nombre de la implementación (deployment): ")
     ready = os.environ.get("FOUNDRY_TOKEN", "")  # lo pone try_foundry.ps1 solo para este proceso
     key = "" if ready else getpass("Clave del recurso (opcional; Enter para iniciar sesión en el navegador): ").strip()
     if ready:
