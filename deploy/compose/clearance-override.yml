@@ -1,0 +1,11 @@
+# Añade la política de Warrant al corpus de Clearance y permite llamarlo desde un contenedor.
+# Desde la carpeta de Clearance, con WARRANT_DIR apuntando a este repositorio:
+#   docker compose -f docker-compose.yml -f "$WARRANT_DIR/deploy/compose/clearance-override.yml" up -d --wait
+# Para retirarla: `docker compose up -d --wait` (la sincronización quita el documento).
+services:
+  init:
+    volumes:
+      - ${WARRANT_DIR:?defina WARRANT_DIR}/policies/knowledge/reembolsos.md:/app/data/documents/soporte/pol-war-001-reembolsos.md:ro
+  mcp:
+    environment:
+      MCP_ALLOWED_HOSTS: "localhost:*,127.0.0.1:*,host.docker.internal:*"

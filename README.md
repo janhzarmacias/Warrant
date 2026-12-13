@@ -16,7 +16,7 @@ Con servicios reales (API, MCP de pedidos, PostgreSQL y Agent Gateway):
 docker compose -f deploy/compose/docker-compose.yml up --build --wait
 ```
 
-> El compose está validado en sintaxis pero **aún no se ha ejecutado**.
+Comprobado el 2026-12-12: `python scripts/compose_check.py` pasa 11 verificaciones (reinicio, aprobación, auditoría de solo anexar en PostgreSQL). Para añadir Clearance, ver [integración](docs/integration.md).
 
 ## Flujo
 
@@ -51,12 +51,10 @@ PYTHONPATH="services:." python -m evals.runners.reference
 
 En PowerShell: `$env:PYTHONPATH="services;."; python -m evals.runners.reference`. `python scripts/smoke.py` levanta API y MCP como procesos y resuelve un caso.
 
-Última medición local (2026-12-12): 236 pruebas (14 de ellas contra el Gateway real, que se omiten sin él), 94 % de cobertura, 60/60 casos de referencia, costo de modelo 0 USD (no hay modelo). Los casos de referencia los escribió quien escribió las reglas: comprueban regresiones, no capacidad de generalizar.
+Última medición local (2026-12-12): 242 pruebas (14 contra el Gateway real y 6 contra Clearance real, que se omiten sin ellos), 94 % de cobertura, 60/60 casos de referencia, costo de modelo 0 USD (no hay modelo). Los casos de referencia los escribió quien escribió las reglas: comprueban regresiones, no capacidad de generalizar.
 
 ## Qué falta
 
-- Contrato contra un Clearance real (el de Agent Gateway ya pasa).
-- Ejecutar el compose con Docker.
 - 0.2: Keycloak e intercambio de tokens, agente de Riesgo y de Comunicación, cola de aprobación, tiempos límite, OpenTelemetry, suites adversarial y de fiabilidad, modelo de amenazas. No hay todavía señal de riesgo ni marca de instrucciones sospechosas.
 - 0.3: Azure, panel, presupuesto, revocación, manual de operación.
 

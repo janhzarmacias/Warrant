@@ -8,4 +8,4 @@
 
 **Alternativas.** *Decide el modelo:* manipulable por inyección. *Motor externo (OPA, Cedar):* otra pieza que operar para pocas reglas.
 
-**Consecuencias.** Bien: comprobable al 100 %. Mal: cifras en dos archivos; Clearance aporta la cita pero no los umbrales (su SOP-003 habla de créditos de hasta 100 USD sin aprobación, más permisivo que los 25 USD de aquí).
+**Consecuencias.** Bien: comprobable al 100 %. Mal: cifras en dos archivos; Clearance aporta la cita (POL-WAR-001) pero no los umbrales (su SOP-003 habla de créditos de hasta 100 USD sin aprobación, más permisivo que los 25 USD de aquí).

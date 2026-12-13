@@ -37,13 +37,23 @@ y después `POST /cases/<caso>/resume` en Warrant.
 
 ## Clearance
 
-No forma parte del compose de Warrant. Para usarlo:
+Contrato verificado el 2026-12-12 (commit `0ee813c`, `tests/test_contract_clearance.py`) y flujo completo con los tres proyectos.
 
-1. Levantar Clearance desde su repositorio (`docker compose up -d --wait`).
-2. Obtener un token de una persona de soporte: `docker compose exec api rag-acl mcp-token <usuario>` (vence en una hora).
-3. Exportar `CLEARANCE_MCP_URL` y `CLEARANCE_TOKEN` antes de levantar Warrant.
+El corpus de Clearance no trae reglas sobre producto dañado ni entrega tardía: sin la política de Warrant responde "no sé" y esos casos se escalan. `deploy/compose/clearance-override.yml` la añade sin modificar su repositorio.
 
-Desde un contenedor la URL sería `http://host.docker.internal:8001/mcp`, y Clearance rechaza nombres de host que no estén en `MCP_ALLOWED_HOSTS`: hay que añadirlo.
+```powershell
+$env:WARRANT_DIR="<carpeta de Warrant>"
+docker compose -f docker-compose.yml -f "$env:WARRANT_DIR/deploy/compose/clearance-override.yml" up -d --wait
+$env:CLEARANCE_TOKEN = docker compose exec -T api rag-acl mcp-token elena
+```
+
+Esos tres comandos se ejecutan en la carpeta de Clearance. En la de Warrant, con el mismo terminal:
+
+```powershell
+$env:CLEARANCE_MCP_URL="http://host.docker.internal:8001/mcp"; docker compose -f deploy/compose/docker-compose.yml up -d --build --wait
+```
+
+El token vence en una hora; después los casos se escalan hasta renovarlo. Para retirar la política: `docker compose up -d --wait` en Clearance.
 
 ## Limitaciones de 0.1
 
