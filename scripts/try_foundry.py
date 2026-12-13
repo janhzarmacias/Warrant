@@ -5,12 +5,14 @@
 
 No se guarda nada: la dirección y el token viven solo mientras dura el proceso. Su cuenta necesita un
 rol de inferencia en el recurso ("Cognitive Services User" o "Foundry User"); Owner no basta.
+Si su organización rechaza el inicio de sesión, puede teclear una clave del recurso: no se muestra.
 Envía a su modelo 80 reclamos sintéticos (evals/datasets/triage_final.jsonl) y resuelve un caso.
 """
 import json
 import statistics
 import sys
 import time
+from getpass import getpass
 
 from warrant.agents.model_agents import ModelTriage
 from warrant.agents.triage import TriageAgent
@@ -38,7 +40,7 @@ def preflight(model: ChatModel) -> None:
     try:
         model.json("Responde ok=true.", "hola", {"ok": {"type": "boolean"}})
     except ModelError as exc:
-        hints = {"401": "su cuenta no tiene rol de inferencia en el recurso (puede tardar 5 minutos en aplicarse)",
+        hints = {"401": "clave incorrecta, o su cuenta sin rol de inferencia (puede tardar 5 minutos en aplicarse)",
                  "403": "acceso denegado por el recurso", "404": "revise el nombre de la implementación",
                  "400": "el modelo rechazó la petición (¿admite salidas estructuradas?)"}
         status = str(exc).split()[-1]
@@ -71,24 +73,38 @@ def one_case(model: ChatModel) -> None:
           f"\n  Respuesta: {case['message']}")
 
 
-def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+def sign_in(tenant: str):
     try:
+        from azure.core.exceptions import ClientAuthenticationError
         from azure.identity import InteractiveBrowserCredential, get_bearer_token_provider
     except ImportError:
         raise SystemExit('Falta azure-identity: pip install -e ".[foundry]"') from None
-    url = base_url(input("Dirección del recurso de Foundry (https://...): "))
-    name = input("Nombre de la implementación (deployment): ").strip()
-    tenant = input("Id del inquilino (Enter para el predeterminado): ").strip()
     credential = InteractiveBrowserCredential(**({"tenant_id": tenant} if tenant else {}))
     print("Se abrirá el navegador para iniciar sesión...")
     provider = get_bearer_token_provider(credential, SCOPE)
-    provider()  # inicia sesión ahora, antes de llamar al modelo
-    model = ChatModel(url, "", name, timeout=60, token=provider)
+    try:
+        provider()  # inicia sesión ahora, antes de llamar al modelo
+    except ClientAuthenticationError as exc:
+        raise SystemExit(
+            f"No se pudo iniciar sesión: {str(exc).splitlines()[0]}\n"
+            "La página del navegador suele mostrar un código AADSTS con el motivo.\n"
+            "Alternativa: vuelva a ejecutar y teclee la clave del recurso cuando se la pida.") from None
+    return provider
+
+
+def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    url = base_url(input("Dirección del recurso de Foundry (https://...): "))
+    name = input("Nombre de la implementación (deployment): ").strip()
+    key = getpass("Clave del recurso (no se ve; Enter para iniciar sesión en el navegador): ").strip()
+    if key:
+        model = ChatModel(url, key, name, timeout=60)
+    else:
+        token = sign_in(input("Id del inquilino (Enter para el predeterminado): ").strip())
+        model = ChatModel(url, "", name, timeout=60, token=token)
     preflight(model)
     evaluate(model)
     one_case(model)
-
 
 if __name__ == "__main__":
     main()

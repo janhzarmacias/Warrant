@@ -73,7 +73,7 @@ pip install -e ".[foundry]"
 python scripts/try_foundry.py
 ```
 
-Pide la dirección del recurso y el nombre de la implementación, abre el navegador para iniciar sesión con Microsoft Entra ID y no guarda nada. Su cuenta necesita el rol "Cognitive Services User" o "Foundry User" en el recurso.
+Pide la dirección del recurso y el nombre de la implementación, abre el navegador para iniciar sesión con Microsoft Entra ID y no guarda nada. Si su organización rechaza el inicio de sesión, se puede teclear la clave del recurso, que no se muestra ni se guarda. Con inicio de sesión, su cuenta necesita el rol "Cognitive Services User" o "Foundry User" en el recurso.
 
 ## Sin clave: clasificación por similitud
 
