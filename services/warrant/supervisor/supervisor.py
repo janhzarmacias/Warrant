@@ -24,11 +24,14 @@ from ..agents.refund import RefundAgent
 from ..agents.risk import RiskAgent
 from ..agents.triage import TriageAgent
 from ..audit import AuditLog
+from ..budget import Budget
 from ..domain import (
     TERMINAL_STATES, CaseState, ClaimRequest, Decision, Draft, GatewayResult, GatewayStatus,
     KnowledgeAnswer, OrderContext, Outcome, RiskResult, TriageResult,
 )
-from ..errors import AuthError, NotFound, TransientError, UnknownOutcome
+from ..errors import (
+    AuthError, BudgetExceeded, CaseRevoked, Conflict, NotFound, TransientError, UnknownOutcome, WarrantError,
+)
 from ..identity import Grant, TokenIssuer
 from ..integrations.gateway import ActionGateway
 from ..integrations.knowledge import KnowledgeBase
@@ -46,6 +49,7 @@ _PROGRESS = [CaseState.RECEIVED, CaseState.TRIAGED, CaseState.ORDER_FETCHED,
              CaseState.POLICY_CHECKED, CaseState.DECIDED]
 
 RISK_RULES = Path("policies") / "risk.yaml"
+BUDGET = Path("policies") / "budget.yaml"
 
 
 class Supervisor:
@@ -53,7 +57,7 @@ class Supervisor:
                  knowledge: KnowledgeBase, gateway: ActionGateway, policy: RefundPolicy,
                  today: Callable[[], date] = date.today, sleep: Callable[[float], None] = time.sleep,
                  attempts: int = 3, risk_rules: Path | None = None, step_timeout: float = 15,
-                 tracer_provider=None) -> None:
+                 tracer_provider=None, budget: Budget | None = None) -> None:
         self.store, self.audit, self.issuer, self.policy = store, audit, issuer, policy
         self.today, self.sleep, self.attempts = today, sleep, attempts
         self.gateway = gateway
@@ -63,6 +67,7 @@ class Supervisor:
         self.refunds = RefundAgent(gateway, issuer.verifier)
         self.risk = RiskAgent(orders, risk_rules or Path(__file__).resolve().parents[3] / RISK_RULES)
         self.communication = CommunicationAgent()
+        self.budget = budget or Budget.load(Path(__file__).resolve().parents[3] / BUDGET)
         self.step_timeout = step_timeout
         self.tracer = trace.get_tracer("warrant", tracer_provider=tracer_provider)
         self._pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="agente")
@@ -131,6 +136,53 @@ class Supervisor:
                 self._escalate(case_id, grant, "resultado_desconocido")
             except AuthError:
                 self._escalate(case_id, grant, "autorizacion_rechazada")
+            except BudgetExceeded:
+                self._escalate(case_id, grant, "presupuesto_excedido")
+            except CaseRevoked:
+                pass  # la revocación ya cerró y auditó el caso
+            except WarrantError:
+                if CaseState(self.store.get_case(case_id)["state"]) is not CaseState.REVOKED:
+                    raise  # solo se tolera que otro proceso lo revocara a mitad de un cambio
+
+    def revoke(self, case_id: str, operator: str, reason: str, reject_approval=None) -> None:
+        """Cancela lo pendiente de un caso (RF-18). Un pago ya emitido no se puede revocar.
+
+        No toma el candado del caso: debe actuar mientras otro lo procesa. El orden lo garantiza:
+        aquí se cambia el estado y luego se mira la operación; quien paga reserva la operación
+        y luego mira el estado.
+        """
+        case = self.store.get_case(case_id)
+        state = CaseState(case["state"])
+        if state in TERMINAL_STATES:
+            raise Conflict("el caso ya está cerrado")
+        key = f"refund:{case['order_id']}"
+        operation = self.store.get_operation(key)
+        mine = operation if operation and operation["case_id"] == case_id else None
+        if state is CaseState.AWAITING_APPROVAL:
+            reject_approval(mine["approval_id"])
+            if self.gateway.approval(mine["approval_id"]).status is not GatewayStatus.DENIED:
+                self.settle_approval(case_id, operator)
+                raise Conflict("la aprobación ya se había resuelto")
+            self.store.update_operation(key, "denegado", detail="revocado")
+        grant = Grant(subject=case["customer_id"], audience=API_AUDIENCE, scopes=frozenset({"caso:revocar"}),
+                      actors=(operator,), expires_at=0, token_id="")
+        self.store.transition(case_id, CaseState.REVOKED, message="Su caso fue cancelado. Le contactaremos.",
+                              message_status="enviado")
+        operation = self.store.get_operation(key)
+        in_flight = bool(operation and operation["case_id"] == case_id and operation["status"] == "enviando")
+        self.audit.record(case_id, "caso.revocado", grant, "pago_en_curso" if in_flight else "ok",
+                          {"reason": reason})
+
+    def _ensure_active(self, case_id: str) -> None:
+        if CaseState(self.store.get_case(case_id)["state"]) is CaseState.REVOKED:
+            raise CaseRevoked("caso revocado")
+
+    def _spend(self, case_id: str, agent: str):
+        price = self.budget.price(agent)
+        calls, cost = self.store.consume(case_id, price)
+        if calls > self.budget.max_calls or cost > self.budget.max_cost_usd:
+            raise BudgetExceeded(f"{calls} invocaciones, {cost} USD")
+        return price
 
     def settle_approval(self, case_id: str, approver: str) -> CaseState:
         """Tras la decisión de un operador: cierra el caso sin necesitar el token del cliente."""
@@ -195,6 +247,12 @@ class Supervisor:
         if previous is not None:
             return self._resume_operation(case_id, grant, decision, previous)
 
+        try:
+            self._ensure_active(case_id)  # después de reservar: ver revoke()
+        except CaseRevoked:
+            self.store.update_operation(key, "denegado", detail="revocado")
+            raise
+
         token = self._delegate(case_id, grant, REFUND.name, REFUND.audience, {"reembolso:emitir"},
                                allowed=REFUND.max_scopes, order_id=order_id, max_amount=decision.amount)
         acting = self.issuer.verifier.verify(token, REFUND.audience)
@@ -205,9 +263,9 @@ class Supervisor:
         try:
             with self.tracer.start_as_current_span("agente.reembolso", attributes={
                     "warrant.case_id": case_id, "warrant.agent": REFUND.name}):
-                result = self._call_gateway(token, order_id, decision.amount, risk, key)
-        except TransientError:
-            self.store.update_operation(key, "denegado", detail="gateway_inaccesible")
+                result = self._call_gateway(case_id, token, order_id, decision.amount, risk, key)
+        except (TransientError, BudgetExceeded):
+            self.store.update_operation(key, "denegado", detail="no_se_llego_a_ejecutar")
             raise
         except UnknownOutcome:
             self.store.update_operation(key, "desconocido")
@@ -215,12 +273,17 @@ class Supervisor:
             raise
         self._apply(case_id, acting, decision, key, result)
 
-    def _call_gateway(self, token: str, order_id: str, amount: Decimal, risk: str, key: str) -> GatewayResult:
+    def _call_gateway(self, case_id: str, token: str, order_id: str, amount: Decimal, risk: str,
+                      key: str) -> GatewayResult:
         """Solo se reintenta cuando es seguro que no hubo efectos (sin conexión o 429)."""
         for attempt in range(1, self.attempts + 1):
+            price = self._spend(case_id, REFUND.name)
+            started = time.perf_counter()
             try:
                 result = self.refunds.run(token, order_id, amount, risk, key)
+                self._log_run(case_id, REFUND.name, "ok", attempt, started, price)
             except TransientError:
+                self._log_run(case_id, REFUND.name, "fallo", attempt, started, price)
                 if attempt == self.attempts:
                     raise
                 self.sleep(2 ** (attempt - 1))
@@ -237,6 +300,10 @@ class Supervisor:
         self.store.update_operation(key, stored, result.approval_id, result.reason)
         self.audit.record(case_id, "reembolso.resultado", acting, stored,
                           {"reason": result.reason, "approval_id": result.approval_id})
+        if CaseState(self.store.get_case(case_id)["state"]) is CaseState.REVOKED:
+            # Llegó tarde: queda registrado para que una persona actúe (ver docs/runbook.md).
+            self.audit.record(case_id, "revocacion.tardia", acting, stored)
+            return None
         if result.status is GatewayStatus.EXECUTED:
             self._close(case_id, acting, CaseState.REFUNDED, decision)
         elif result.status is GatewayStatus.DENIED and result.reason.startswith("argument_rule"):
@@ -295,6 +362,7 @@ class Supervisor:
     def _step(self, case_id: str, name: str, model, grant: Grant, agent: AgentSpec, scopes: set[str],
               run, **limits):
         """Devuelve la salida guardada o ejecuta el agente con un token recién atenuado."""
+        self._ensure_active(case_id)
         saved = self.store.get_step(case_id, name)
         if saved is not None:
             return model.model_validate(saved)
@@ -302,13 +370,17 @@ class Supervisor:
                                allowed=agent.max_scopes, groups=agent.groups, **limits)
         acting = self.issuer.verifier.verify(token, agent.audience)
         for attempt in range(1, self.attempts + 1):
+            price = self._spend(case_id, agent.name)
+            started = time.perf_counter()
             try:
                 with self.tracer.start_as_current_span(f"agente.{name}", attributes={
                         "warrant.case_id": case_id, "warrant.agent": agent.name,
                         "warrant.subject": grant.subject, "warrant.attempt": attempt}):
                     output = model.model_validate(self._with_timeout(run, token).model_dump())
+                self._log_run(case_id, agent.name, "ok", attempt, started, price)
                 break
             except TransientError:
+                self._log_run(case_id, agent.name, "fallo", attempt, started, price)
                 if attempt == self.attempts:
                     self.audit.record(case_id, f"agente.{name}", acting, "fallo")
                     raise
@@ -316,6 +388,9 @@ class Supervisor:
         self.store.save_step(case_id, name, output.model_dump(mode="json"))
         self.audit.record(case_id, f"agente.{name}", acting)
         return output
+
+    def _log_run(self, case_id: str, agent: str, result: str, attempt: int, started: float, cost) -> None:
+        self.store.record_run(case_id, agent, result, attempt, (time.perf_counter() - started) * 1000, cost)
 
     def _with_timeout(self, run, token: str):
         """Los pasos que pasan por aquí solo leen: abandonar uno lento no deja efectos a medias."""
@@ -334,10 +409,15 @@ class Supervisor:
                reason: str = "") -> None:
         saved = self.store.get_step(case_id, "riesgo")
         risk = RiskResult.model_validate(saved) if saved else None
+        started = time.perf_counter()
         with self.tracer.start_as_current_span("agente.comunicacion", attributes={
                 "warrant.case_id": case_id, "warrant.agent": COMMUNICATION.name}):
             draft: Draft = self.communication.run(
                 state, decision.amount if decision else None, self.policy.currency, reason, risk)
+        # La respuesta se redacta siempre, también al agotar el presupuesto: solo se contabiliza.
+        price = self.budget.price(COMMUNICATION.name)
+        self.store.consume(case_id, price)
+        self._log_run(case_id, COMMUNICATION.name, "ok", 1, started, price)
         status = "borrador" if draft.requires_review else "enviado"
         self.store.transition(case_id, state, message=draft.text, message_status=status)
         self.audit.record(case_id, "caso.estado", grant, state, {"reason": reason} if reason else None)

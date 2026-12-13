@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from .audit import AuditLog
+from .budget import Budget
 from .identity import TokenIssuer
 from .integrations.gateway import HttpGateway, SimulatedGateway
 from .integrations.knowledge import ClearanceKnowledge, LocalKnowledge
@@ -31,7 +32,10 @@ def key_path() -> Path:
 
 def keycloak() -> KeycloakVerifier | None:
     issuer = os.environ.get("KEYCLOAK_ISSUER")
-    return KeycloakVerifier(issuer, os.environ["KEYCLOAK_JWKS_URL"]) if issuer else None
+    if not issuer:  # sirve cualquier proveedor OIDC (Keycloak en local, Entra ID en Azure)
+        return None
+    audience = os.environ.get("OIDC_AUDIENCE") or "warrant-api"
+    return KeycloakVerifier(issuer, os.environ["KEYCLOAK_JWKS_URL"], audience)
 
 
 def build_supervisor() -> Supervisor:
@@ -49,4 +53,5 @@ def build_supervisor() -> Supervisor:
                if env.get("GATEWAY_URL") else SimulatedGateway(policy.auto_max, policy.approval_max))
     return Supervisor(store=store, audit=AuditLog(store), issuer=issuer, orders=orders,
                       knowledge=knowledge, gateway=gateway, policy=policy,
-                      risk_rules=root() / "policies" / "risk.yaml")
+                      risk_rules=root() / "policies" / "risk.yaml",
+                      budget=Budget.load(root() / "policies" / "budget.yaml"))

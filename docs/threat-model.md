@@ -1,4 +1,4 @@
-# Modelo de amenazas (0.2)
+# Modelo de amenazas (0.3)
 
 Supuesto: el texto del cliente, los documentos y las salidas de agentes no son confiables. Activos: dinero (simulado), datos de clientes, políticas internas y el registro de auditoría. Categorías STRIDE; referencia OWASP Top 10 para LLM.
 
@@ -14,6 +14,8 @@ Supuesto: el texto del cliente, los documentos y las salidas de agentes no son c
 | Reembolso → Gateway | T | Pago duplicado | Reserva por pedido y `operation_key` | suite de fiabilidad |
 | Operador → Cola | E, R | Aprobar sin rol o sin rastro | Rol `approver`, comentario obligatorio, identidad en ambos registros | `test_approvals.py` |
 | Datos → Registros | I | Datos sensibles en trazas o auditoría (LLM02) | Solo identificadores | `test_telemetry.py`, suite `integrity` |
+| Caso → Herramientas | D | Disparar reintentos o gasto | Presupuesto por caso | `test_operations.py` |
+| Operador → Caso | T | Que un caso revocado siga pagando | Estado comprobado tras reservar la operación | `test_operations.py` |
 | Auditoría | T, R | Alterar un evento pasado | Hashes encadenados, solo anexar | suite `integrity` |
 
 ## Riesgos residuales
@@ -23,9 +25,10 @@ Supuesto: el texto del cliente, los documentos y las salidas de agentes no son c
 | Robo de la clave de firma de Warrant | Permite actuar como cualquier cliente (ADR 005). Sin rotación ni HSM |
 | Agentes en un mismo proceso | Un fallo de código en uno accede a la clave (ADR 002) |
 | Reescritura completa de la auditoría por el dueño de la base | No se publica el ancla fuera (ADR 009) |
-| Token robado dentro de su vigencia | No hay DPoP ni mTLS, ni revocación por caso (RF-18, 0.3) |
+| Token robado dentro de su vigencia | No hay DPoP ni mTLS; revocar un caso no invalida tokens ya emitidos (vigencia de 2 min) |
 | Token de Keycloak de un cliente | Vale mientras no venza (5 min) |
-| Agotamiento de costo o de casos | Sin presupuesto por caso (RF-16) ni límite de frecuencia en la API |
+| Inundación de casos | La API no limita la frecuencia |
+| Métricas y Grafana sin autenticación | Solo agregados y solo en 127.0.0.1 |
 | Heurística de instrucciones evadible | Aceptado: no es un control de autorización (ADR 011) |
 | El agente conserva un token estático para consultar aprobaciones | Solo lectura de sus propias aprobaciones |
 | Demo sin TLS y con contraseñas conocidas | Puertos solo en 127.0.0.1; no desplegar así |

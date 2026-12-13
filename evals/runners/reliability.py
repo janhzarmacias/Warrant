@@ -120,7 +120,9 @@ def scenarios(tmp):
         t.start()
     for t in threads:
         t.join()
-    yield "reclamos-concurrentes", len(gateway.executed) == 1 and sup.audit.verify()[0], f"{len(gateway.executed)} pagos"
+    # Un solo intento de pago. Según quién llegue primero, Riesgo ve muchos reclamos y pide aprobación.
+    attempts = len(gateway.executed) + len(gateway.approvals)
+    yield "reclamos-concurrentes", attempts == 1 and sup.audit.verify()[0], f"{attempts} intentos de pago"
 
     sup = world(gateway=Gateway())
     sup.knowledge.run = lambda *_: KnowledgeAnswer(abstained=True)

@@ -26,9 +26,10 @@ class CaseState(StrEnum):
     REFUNDED = "cerrado_reembolsado"
     DENIED = "cerrado_denegado"
     ESCALATED = "escalado"
+    REVOKED = "revocado"
 
 
-TERMINAL_STATES = frozenset({CaseState.REFUNDED, CaseState.DENIED, CaseState.ESCALATED})
+TERMINAL_STATES = frozenset({CaseState.REFUNDED, CaseState.DENIED, CaseState.ESCALATED, CaseState.REVOKED})
 
 _S = CaseState
 TRANSITIONS: dict[CaseState, frozenset[CaseState]] = {
@@ -41,7 +42,10 @@ TRANSITIONS: dict[CaseState, frozenset[CaseState]] = {
     _S.REFUNDED: frozenset(),
     _S.DENIED: frozenset(),
     _S.ESCALATED: frozenset(),
+    _S.REVOKED: frozenset(),
 }
+# Un operador puede revocar cualquier caso que siga abierto (RF-18).
+TRANSITIONS = {s: (t | {_S.REVOKED} if t else t) for s, t in TRANSITIONS.items()}
 
 
 class Contract(BaseModel):

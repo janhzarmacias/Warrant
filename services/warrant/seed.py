@@ -65,8 +65,9 @@ def main() -> None:
     if store.has_data():
         print("Ya hay datos; no se cambia nada.")
         return
-    seed(store, date.today())
-    print("Datos sintéticos cargados: 5 clientes, 30 pedidos.")
+    customers = int(os.environ.get("SEED_CUSTOMERS", "5"))
+    seed(store, date.today(), customers)
+    print(f"Datos sintéticos cargados: {customers} clientes, {customers * 6} pedidos.")
 
 
 if __name__ == "__main__":

@@ -17,7 +17,10 @@ def setup(service: str) -> None:
     """Exporta por OTLP solo si hay destino configurado; si no, las trazas no salen del proceso."""
     if not os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
         return
-    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    if os.environ.get("OTEL_EXPORTER_OTLP_PROTOCOL") == "grpc":  # el agente de Container Apps solo admite gRPC
+        from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+    else:
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
     provider = TracerProvider(resource=Resource.create({"service.name": service}))
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))

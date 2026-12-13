@@ -1,0 +1,12 @@
+# Presupuesto por caso (RF-16). Al superarlo, el caso se detiene y pasa a una persona.
+version: "1.0.0"
+max_calls: 20          # invocaciones de agente, reintentos y llamadas al Gateway incluidos
+max_cost_usd: 0.05
+# Costo estimado por invocación. Hoy ningún agente usa un modelo: todo es 0.
+cost_per_call:
+  triage: 0
+  pedidos: 0
+  politica: 0
+  riesgo: 0
+  reembolso: 0
+  comunicacion: 0

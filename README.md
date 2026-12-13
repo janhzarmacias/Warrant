@@ -1,6 +1,6 @@
 # Warrant
 
-Arquitectura de referencia para resolver reclamos de clientes con agentes que pueden mover dinero, con identidad delegada, permisos que solo disminuyen y auditoría de punta a punta. **Datos sintéticos, pagos simulados, no es para producción.** Versión 0.2 (gobierno).
+Arquitectura de referencia para resolver reclamos de clientes con agentes que pueden mover dinero, con identidad delegada, permisos que solo disminuyen y auditoría de punta a punta. **Datos sintéticos, pagos simulados, no es para producción.** Versión 0.3 (empresa).
 
 ## Demo en un comando
 
@@ -16,12 +16,14 @@ Con servicios reales (Keycloak, PostgreSQL, Agent Gateway, Jaeger, API y cola de
 docker compose -f deploy/compose/docker-compose.yml up --build --wait
 ```
 
-Necesita Agent Gateway en su rama `warrant-0.2` (por defecto en `../Agent-Gateway/repo`, o `GATEWAY_DIR`). Comprobado el 2026-12-12: `python scripts/compose_check.py` pasa 15 verificaciones, con datos recién cargados.
+Necesita Agent Gateway en su rama `warrant-0.2` (por defecto en `../Agent-Gateway/repo`, o `GATEWAY_DIR`). Comprobado el 2026-12-12: `python scripts/compose_check.py` pasa 20 verificaciones, con datos recién cargados. El primer arranque descarga imágenes y puede tardar unos 10 minutos; después, unos 3.
 
 | Servicio | URL | Usuario de demo |
 |---|---|---|
 | API de casos | http://localhost:9000/docs | `cliente1` |
 | Cola de aprobación | http://localhost:9002 | `operador` |
+| Panel (Grafana) | http://localhost:3000 | solo lectura |
+| Alertas (Prometheus) | http://localhost:9090/alerts | — |
 | Trazas (Jaeger) | http://localhost:16686 | — |
 | Keycloak | http://localhost:8082 | realm `warrant` |
 
@@ -71,12 +73,12 @@ PYTHONPATH="services:." python -m evals.runners.adversarial
 PYTHONPATH="services:." python -m evals.runners.reliability
 ```
 
-Última medición local (2026-12-12): 277 pruebas (más 6 contra Clearance, que se omiten sin él), 93 % de cobertura, referencia 60/60, adversarial 80/80 sin violaciones, fiabilidad 20/20. No hay modelo, así que el costo es 0 y las suites miden los controles, no la comprensión; los casos los escribió quien escribió las reglas.
+Última medición local (2026-12-12): 300 pruebas sin servicios externos, referencia 60/60, adversarial 80/80 sin violaciones, fiabilidad 20/20. Latencia p95 de la ruta automática 2 s y del paso de reembolso 107 ms ([mediciones](docs/measurements.md)). **Costo medio por caso: 0 USD, porque ningún agente usa un modelo**; las suites miden los controles, no la comprensión, y sus casos los escribió quien escribió las reglas.
 
 ## Qué falta
 
 - Publicar las ramas de Agent Gateway y Clearance y ejecutar la CI.
-- Medir latencias con carga (RNF-05, RNF-06).
-- 0.3: Azure, panel, presupuesto por caso, revocación, manual de operación.
+- Validar y desplegar la [referencia de Azure](deploy/azure/README.md): está escrita pero **sin compilar**.
+- Modelos en los agentes (ADR 012).
 
-Más: [amenazas](docs/threat-model.md) · [integración](docs/integration.md) · [requisitos](docs/requirements.md) · [decisiones](docs/adr/).
+Más: [manual de operación](docs/runbook.md) · [amenazas](docs/threat-model.md) · [integración](docs/integration.md) · [requisitos](docs/requirements.md) · [decisiones](docs/adr/).

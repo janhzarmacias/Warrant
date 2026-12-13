@@ -94,6 +94,30 @@ def main() -> None:
         time.sleep(1)
     check("una traza por caso con todos los agentes", wanted <= names and len(found) == 1, str(wanted - names))
 
+    logs = compose("logs", "--no-color", "api", "approvals", "mcp-orders", "gateway", "init").stdout
+    leaked = [w for w in ("Llegó dañado", "Me llegó roto", "eyJhbGci", "A*** P***", PASSWORD) if w in logs]
+    check("los registros no contienen texto del cliente, tokens ni contraseñas", not leaked, str(leaked))
+
+    metrics = httpx.get(f"{APPROVALS}/metrics").text
+    check("métricas publicadas", "warrant_audit_intact 1" in metrics)
+    for _ in range(30):
+        series = httpx.get("http://127.0.0.1:9090/api/v1/query", params={"query": "warrant_cases_total"})
+        if series.json()["data"]["result"]:
+            break
+        time.sleep(2)
+    check("Prometheus recoge las métricas", bool(series.json()["data"]["result"]))
+    board = httpx.get("http://127.0.0.1:3000/api/dashboards/uid/warrant", timeout=30)
+    check("Grafana tiene el panel", board.status_code == 200 and len(board.json()["dashboard"]["panels"]) == 14)
+
+    revocable = claim("PED-001-06", "Me cobraron dos veces, cobro duplicado")
+    if revocable["state"] != "esperando_aprobacion":  # monto bajo: se crea uno pendiente con otro cliente
+        other = login("cliente2")
+        revocable = httpx.post(f"{API}/cases", headers=other, timeout=60,
+                               json={"order_id": "PED-002-02", "text": "Llegó roto"}).json()
+    revoked = httpx.post(f"{APPROVALS}/queue/{revocable['id']}/revoke", headers=operator, timeout=60,
+                         json={"reason": "comprobación de revocación"})
+    check("un operador revoca un caso pendiente", revoked.status_code == 200, revoked.text[:120])
+
     for statement in ("UPDATE audit_events SET result='x'", "DELETE FROM audit_events", "TRUNCATE audit_events"):
         done = compose("exec", "-T", "db", "psql", "-U", "warrant", "-d", "warrant", "-v", "ON_ERROR_STOP=1",
                        "-c", statement)

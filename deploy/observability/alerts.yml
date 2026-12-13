@@ -1,0 +1,21 @@
+# Alertas de la especificación. Los umbrales son de partida. No hay Alertmanager: se ven en Prometheus y Grafana.
+groups:
+  - name: warrant
+    rules:
+      - alert: PicoDeDenegaciones
+        expr: increase(warrant_decisions_total{outcome="denegado"}[10m]) > 10
+        annotations: { summary: "Muchas denegaciones en 10 minutos" }
+      - alert: CostoPorCasoFueraDeRango
+        expr: warrant_case_cost_usd_avg > 0.05
+        annotations: { summary: "El costo medio por caso supera el presupuesto" }
+      - alert: AprobacionAntigua
+        expr: warrant_oldest_pending_approval_seconds > 600
+        for: 1m
+        annotations: { summary: "Hay una aprobación esperando más de 10 minutos (vence a los 15)" }
+      - alert: AuditoriaAlterada
+        expr: warrant_audit_intact == 0
+        annotations: { summary: "La cadena de auditoría no verifica" }
+      - alert: MetricasCaidas
+        expr: up{job="warrant"} == 0
+        for: 1m
+        annotations: { summary: "No se pueden leer las métricas de Warrant" }

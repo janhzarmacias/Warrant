@@ -16,6 +16,7 @@ jobs:
       - run: python -m evals.runners.reliability
         env: { PYTHONPATH: "services:." }
       - run: python -m warrant.demo
+      - run: python scripts/scan_secrets.py
   contract-gateway:
     runs-on: ubuntu-latest
     steps:

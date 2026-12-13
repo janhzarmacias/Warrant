@@ -27,7 +27,7 @@ def create_app(supervisor: Supervisor | None = None, demo_login: bool | None = N
         supervisor, oidc = build_supervisor(), oidc or keycloak()
     if demo_login is None:
         demo_login = os.environ.get("WARRANT_DEMO_LOGIN") == "1"
-    app = FastAPI(title="Warrant", version="0.2.0")
+    app = FastAPI(title="Warrant", version="0.3.0")
 
     def exchange(token: str) -> str:
         """Token de Keycloak -> token de Warrant del mismo cliente, que no vive más que el original."""

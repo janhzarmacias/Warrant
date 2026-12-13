@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import (
@@ -33,6 +34,13 @@ cases = Table(
     Column("created_at", String(32)), Column("closed_at", String(32), nullable=True),
     Column("risk", String(8), nullable=True), Column("flags", String(200), nullable=True),
     Column("message_status", String(16), nullable=True), Column("traceparent", String(64), nullable=True),
+    Column("calls", Integer, nullable=False, default=0), Column("cost_usd", Numeric(12, 6), nullable=False, default=0),
+)
+# Una fila por invocación de agente: de aquí salen latencia, costo y reintentos (RF-17).
+agent_runs = Table(
+    "agent_runs", metadata, Column("id", String(32), primary_key=True), Column("case_id", String(64), index=True),
+    Column("agent", String(32)), Column("result", String(16)), Column("attempt", Integer),
+    Column("duration_ms", Numeric(12, 3)), Column("cost_usd", Numeric(12, 6)), Column("at", String(32)),
 )
 case_steps = Table(
     "case_steps", metadata, Column("case_id", String(64), primary_key=True), Column("step", String(32), primary_key=True),
@@ -90,10 +98,13 @@ class Store:
         self.engine = engine
 
     def init_schema(self) -> None:
-        metadata.create_all(self.engine)
-        guards = _PG_GUARDS if self.engine.dialect.name == "postgresql" else _SQLITE_GUARDS
+        """Varios servicios arrancan a la vez: en PostgreSQL se turnan con un bloqueo."""
+        postgres = self.engine.dialect.name == "postgresql"
         with self.engine.begin() as conn:
-            for statement in guards:
+            if postgres:
+                conn.execute(text("SELECT pg_advisory_xact_lock(727274)"))
+            metadata.create_all(conn)
+            for statement in _PG_GUARDS if postgres else _SQLITE_GUARDS:
                 conn.execute(text(statement))
 
     # --- pedidos ---
@@ -177,6 +188,25 @@ class Store:
             query = query.where(cases.c[column] == value)
         with self.engine.connect() as conn:
             return [dict(r) for r in conn.execute(query).mappings()]
+
+    # --- consumo ---
+    def consume(self, case_id: str, cost) -> tuple[int, object]:
+        """Cuenta una invocación ANTES de hacerla. Persiste: reanudar no reinicia el presupuesto."""
+        with self.engine.begin() as conn:
+            conn.execute(update(cases).where(cases.c.id == case_id)
+                         .values(calls=cases.c.calls + 1, cost_usd=cases.c.cost_usd + cost))
+            row = conn.execute(select(cases.c.calls, cases.c.cost_usd).where(cases.c.id == case_id)).one()
+        return row.calls, row.cost_usd
+
+    def record_run(self, case_id: str, agent: str, result: str, attempt: int, duration_ms: float, cost) -> None:
+        with self.engine.begin() as conn:
+            conn.execute(insert(agent_runs).values(
+                id=uuid.uuid4().hex, case_id=case_id, agent=agent, result=result, attempt=attempt,
+                duration_ms=round(duration_ms, 3), cost_usd=cost, at=now_iso()))
+
+    def rows(self, table: Table) -> list[dict]:
+        with self.engine.connect() as conn:
+            return [dict(r) for r in conn.execute(select(table)).mappings()]
 
     # --- operaciones con efectos ---
     def claim_operation(self, key: str, case_id: str, amount) -> dict | None:

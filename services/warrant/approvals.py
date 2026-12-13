@@ -10,12 +10,13 @@ from dataclasses import dataclass
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .domain import CaseState
-from .errors import AuthError, NotFound, TransientError
+from .errors import AuthError, Conflict, NotFound, TransientError
 from .identity import Grant
+from .metrics import render
 from .oidc import Person
 from .supervisor.supervisor import Supervisor
 
@@ -25,6 +26,11 @@ class Operator:
     name: str
     token: str
     customer_id: str | None = None
+    roles: frozenset[str] = frozenset()
+
+
+class Revocation(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
 
 
 class Verdict(BaseModel):
@@ -61,7 +67,7 @@ def operator_from(authenticate: Callable[[str], Person]) -> Callable:
             raise HTTPException(401, "no autorizado", {"WWW-Authenticate": "Bearer"}) from exc
         if "approver" not in person.roles:
             raise HTTPException(403, "se requiere el rol approver")
-        return Operator(name=person.subject, token=token, customer_id=person.customer_id)
+        return Operator(name=person.subject, token=token, customer_id=person.customer_id, roles=person.roles)
 
     return dependency
 
@@ -127,6 +133,27 @@ def create_app(supervisor: Supervisor, authenticate: Callable[[str], Person],
         store.annotate(case_id, message_status="enviado")
         audit.record(case_id, "mensaje.aprobado", person_grant(case, who, "mensaje:aprobar"))
         return {"message_status": "enviado"}
+
+    @app.post("/queue/{case_id}/revoke")
+    def revoke(case_id: str, body: Revocation, who: Operator = Depends(operator)) -> dict:
+        if "operator" not in who.roles:
+            raise HTTPException(403, "se requiere el rol operator")
+        case_or_404(case_id)
+
+        def reject(approval_id: str) -> None:
+            decide(approval_id, who, Verdict(approve=False, comment=body.reason))
+
+        try:
+            supervisor.revoke(case_id, who.name, body.reason, reject)
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except TransientError as exc:
+            raise HTTPException(503, "gateway inaccesible") from exc
+        return {"state": CaseState.REVOKED}
+
+    @app.get("/metrics", response_class=PlainTextResponse)
+    def prometheus() -> str:  # solo agregados, sin identificadores
+        return render(supervisor)
 
     @app.get("/", response_class=HTMLResponse)
     def page() -> str:
