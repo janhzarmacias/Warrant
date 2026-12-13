@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: janhzarmacias/Agent-Gateway
-          ref: 5906acc  # rama warrant-0.2 de Agent Gateway: publicarla antes de esta CI
+          ref: 4ad0995  # rama warrant-0.2 de Agent Gateway: publicarla antes de esta CI
           path: gateway
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }

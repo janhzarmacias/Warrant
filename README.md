@@ -53,7 +53,16 @@ Complete `.env` (no se sube a git) y ejecute:
 
 Montos, aprobaciones y pagos siguen siendo deterministas. Con Docker: añadir `--env-file .env` al `docker compose ... up`.
 
-Línea base sin modelo sobre `evals/datasets/triage_varied.jsonl` (42 textos con redacciones libres): **las reglas aciertan 12 (29 %)**. **Aún no se ha medido con un modelo real.**
+### Cuánto aciertan las reglas sin modelo
+
+| Textos | Aciertos |
+|---|---|
+| 80 reclamos generados por otro modelo (Haiku) **después** de fijar las reglas | **52 (65 %)** |
+| 42 usados para ajustarlas (no sirven como medida) | 41 (98 %) |
+
+Lo que no entienden pasa a una persona; en los 80 solo uno acabó como reembolsable sin serlo. Antes del ajuste acertaban 34 (42 %). Con un modelo real **aún no se ha medido**: `python -m evals.runners.triage` mide ambos.
+
+Si ajusta las reglas mirando `triage_holdout.jsonl`, ese conjunto deja de servir como medida: genere otro.
 
 ## Flujo
 

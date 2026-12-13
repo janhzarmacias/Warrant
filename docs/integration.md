@@ -21,8 +21,8 @@ Están en ramas locales `warrant-0.2`, **sin publicar**.
 
 | Repositorio | Commit | Cambio |
 |---|---|---|
-| Agent Gateway | `5906acc` | Tokens delegados (persona, actor, alcance, tope y pedido), idempotencia por `operation_key`, `traceparent` anotado en auditoría (ADR 0015 allí) |
-| Clearance | `44d0c06` | El servidor MCP acepta tokens delegados de un segundo emisor |
+| Agent Gateway | `4ad0995` | Tokens delegados (persona, actor, alcance, tope y pedido), idempotencia por `operation_key`, `traceparent` anotado en auditoría (ADR 0015 allí) |
+| Clearance | `a8e091a` | El servidor MCP acepta tokens delegados de un segundo emisor |
 
 Pendiente: publicar ambas ramas, guardar el identificador de traza en la auditoría de Clearance y que el Gateway emita sus propios tramos.
 

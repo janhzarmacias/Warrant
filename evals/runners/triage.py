@@ -13,6 +13,10 @@ from warrant.config import root
 from warrant.llm import ChatModel, load_env, metered
 
 
+SETS = [("Textos que no se usaron para escribir las reglas", "triage_holdout.jsonl"),
+        ("Textos usados para ajustar las reglas: su cifra no vale como medida", "triage_varied.jsonl")]
+
+
 def measure(name: str, agent, cases: list[dict]) -> None:
     hits, wrong_refund, times = 0, 0, []
     with metered() as used:
@@ -32,14 +36,16 @@ def measure(name: str, agent, cases: list[dict]) -> None:
 
 def main() -> None:
     load_env(root() / ".env")
-    path = Path(__file__).resolve().parents[1] / "datasets" / "triage_varied.jsonl"
-    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    measure("reglas", TriageAgent(), cases)
     model = ChatModel.from_env()
+    for title, name in SETS:
+        path = Path(__file__).resolve().parents[1] / "datasets" / name
+        cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        print(f"== {title} ({name})")
+        measure("reglas", TriageAgent(), cases)
+        if model is not None:
+            measure(f"modelo {model.name}", ModelTriage(model), cases)
     if model is None:
         print("modelo: no configurado (ver .env.example)")
-    else:
-        measure(f"modelo {model.name}", ModelTriage(model), cases)
 
 
 if __name__ == "__main__":

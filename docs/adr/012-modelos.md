@@ -12,6 +12,6 @@
 
 ## Revisión: modelo opcional en Triage, Riesgo y Comunicación
 
-Con `MODEL_NAME` configurado, esos tres agentes usan un modelo y las reglas quedan de respaldo; sin él, nada cambia. El modelo no decide montos, no baja el riesgo y no tiene herramientas. El texto del cliente llega a Triage y Riesgo delimitado como dato; Comunicación sigue sin recibirlo. Las reglas acertaban 12 de 42 textos variados.
+Con `MODEL_NAME` configurado, esos tres agentes usan un modelo y las reglas quedan de respaldo; sin él, nada cambia. El modelo no decide montos, no baja el riesgo y no tiene herramientas. El texto del cliente llega a Triage y Riesgo delimitado como dato; Comunicación sigue sin recibirlo. Las reglas, ampliadas después, aciertan 65 % en 80 textos que no se usaron para escribirlas (antes 42 %).
 
 Pendiente: medir con un modelo real; calibrar con textos escritos por otras personas; la protección del mensaje es heurística y puede dejar pasar una redacción engañosa; Política depende del modelo que se configure en Clearance; Azure aún no pasa estas variables.
