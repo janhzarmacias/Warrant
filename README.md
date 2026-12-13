@@ -78,7 +78,7 @@ PYTHONPATH="services:." python -m evals.runners.reliability
 ## Qué falta
 
 - Publicar las ramas de Agent Gateway y Clearance y ejecutar la CI.
-- Validar y desplegar la [referencia de Azure](deploy/azure/README.md): está escrita pero **sin compilar**.
+- Validar y desplegar la [referencia de Azure](deploy/azure/README.md): compila pero **no se ha desplegado**.
 - Modelos en los agentes (ADR 012).
 
 Más: [manual de operación](docs/runbook.md) · [amenazas](docs/threat-model.md) · [integración](docs/integration.md) · [requisitos](docs/requirements.md) · [decisiones](docs/adr/).

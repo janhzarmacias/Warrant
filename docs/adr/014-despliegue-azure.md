@@ -1,6 +1,6 @@
 # ADR 014: Referencia en Azure con Container Apps
 
-**Estado:** propuesto (sin validar)
+**Estado:** propuesto (la plantilla compila; sin desplegar)
 
 **Contexto.** Se quiere mostrar el camino a un entorno empresarial sin operar un clúster.
 

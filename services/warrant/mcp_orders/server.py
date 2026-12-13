@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -71,6 +72,9 @@ def create_app(service: OrderService, public_url: str = "http://localhost:9001/m
         return _guarded(lambda: service.list_prior_claims(_token(), excluir_caso))
 
     hosts = ["localhost:*", "127.0.0.1:*", "mcp-orders:*"]
+    # Nombre con el que se le llama en otros despliegues (con y sin puerto).
+    for name in filter(None, os.environ.get("ORDERS_ALLOWED_HOSTS", "").split(",")):
+        hosts += [name.strip(), f"{name.strip()}:*"]
     return server.streamable_http_app(
         streamable_http_path="/mcp", stateless_http=True, json_response=True,
         transport_security=TransportSecuritySettings(

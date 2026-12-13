@@ -1,6 +1,6 @@
 # Referencia en Azure
 
-> **No se ha compilado ni desplegado.** El Bicep se escribió sin `az` ni `bicep` disponibles. Trátelo como diseño hasta validarlo con `az bicep build -f deploy/azure/main.bicep`.
+> **Compila, pero no se ha desplegado.** `bicep build` y `bicep lint` (0.49.2) pasan sin errores ni advertencias. Ni la plantilla ni `deploy.ps1` se han ejecutado contra Azure.
 
 ```powershell
 ./deploy/azure/deploy.ps1 -ResourceGroup warrant-rg -ApiClientId <id de la app en Entra ID>

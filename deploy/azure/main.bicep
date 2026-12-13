@@ -17,6 +17,7 @@ param publisherEmail string = 'admin@example.com'
 param imageTag string = 'latest'
 
 var suffix = take(uniqueString(resourceGroup().id), 6)
+var vaultName = '${prefix}-kv-${suffix}'
 var issuer = '${environment().authentication.loginEndpoint}${tenantId}/v2.0'
 var jwksUrl = '${environment().authentication.loginEndpoint}${tenantId}/discovery/v2.0/keys'
 var acrPullRole = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
@@ -35,7 +36,7 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
 }
 
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: '${prefix}-kv-${suffix}'
+  name: vaultName
   location: location
   properties: {
     tenantId: tenantId
@@ -117,7 +118,7 @@ var registries = [{ server: registry.properties.loginServer, identity: identity.
 var userIdentity = { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
 var vaultSecrets = [for name in ['warrant-key', 'warrant-public', 'agent-token', 'entra-jwks']: {
   name: name
-  keyVaultUrl: '${vault.properties.vaultUri}secrets/${name}'
+  keyVaultUrl: 'https://${vaultName}${environment().suffixes.keyvaultDns}/secrets/${name}'
   identity: identity.id
 }]
 var secrets = concat(vaultSecrets, [{ name: 'database-url', value: databaseUrl }])
@@ -158,7 +159,10 @@ resource apps 'Microsoft.App/containerApps@2024-03-01' = [for service in service
         name: service.name
         image: image
         command: service.command
-        env: concat(commonEnv, [{ name: 'HOST', value: '0.0.0.0' }])
+        env: concat(commonEnv, [
+          { name: 'HOST', value: '0.0.0.0' }
+          { name: 'ORDERS_ALLOWED_HOSTS', value: '${prefix}-orders' }
+        ])
         volumeMounts: keyMount
         resources: { cpu: json('0.25'), memory: '0.5Gi' }
       }]
@@ -249,7 +253,7 @@ resource apim 'Microsoft.ApiManagement/service@2023-05-01-preview' = if (deployA
       path: 'warrant'
       protocols: ['https']
       subscriptionRequired: false
-      serviceUrl: deployApps ? 'https://${apps[0].properties.configuration.ingress.fqdn}' : ''
+      serviceUrl: deployApps ? 'https://${apps[0]!.properties.configuration.ingress.fqdn}' : ''
     }
     resource create 'operations' = {
       name: 'create'
@@ -276,4 +280,4 @@ resource apim 'Microsoft.ApiManagement/service@2023-05-01-preview' = if (deployA
 
 output registryName string = registry.name
 output vaultName string = vault.name
-output apiUrl string = deployApps ? '${apim.properties.gatewayUrl}/warrant' : ''
+output apiUrl string = deployApps ? '${apim!.properties.gatewayUrl}/warrant' : ''

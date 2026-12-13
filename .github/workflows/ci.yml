@@ -33,6 +33,11 @@ jobs:
           pip install -e ".[dev]"
       - run: pytest -q tests/test_contract_gateway.py
         env: { AGENT_GATEWAY_PYTHON: /tmp/gateway/bin/python }
+  bicep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: az bicep build --file deploy/azure/main.bicep --stdout > /dev/null
   secrets:
     runs-on: ubuntu-latest
     steps:

@@ -62,3 +62,17 @@ def test_list_is_filtered_by_subject(world):
     service = OrderService(world.store, world.issuer.verifier)
     found = service.list_orders(token(world.issuer))
     assert len(found) == 6 and {o["customer_id"] for o in found} == {"CLI-001"}
+
+
+@pytest.mark.parametrize("allowed,host,accepted", [
+    ("", "warrant-orders", False), ("warrant-orders", "warrant-orders", True),
+    ("warrant-orders", "warrant-orders:80", True), ("warrant-orders", "otro", False)])
+def test_host_names_are_checked(world, monkeypatch, allowed, host, accepted):
+    """Con un token válido, un nombre de host no permitido se rechaza con 421."""
+    from starlette.testclient import TestClient
+
+    monkeypatch.setenv("ORDERS_ALLOWED_HOSTS", allowed)
+    app = create_app(OrderService(world.store, world.issuer.verifier))
+    headers = {"Authorization": f"Bearer {token(world.issuer)}"}
+    with TestClient(app, base_url=f"http://{host}") as client:
+        assert (client.post("/mcp", json={}, headers=headers).status_code != 421) is accepted
