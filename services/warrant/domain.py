@@ -79,6 +79,7 @@ class PriorClaim(Contract):
 class TriageResult(Contract):
     category: Category
     route: str  # reembolso | persona
+    confirmed: bool = True  # False: una sola señal; no se paga sin una persona
 
 
 class OrderContext(Contract):

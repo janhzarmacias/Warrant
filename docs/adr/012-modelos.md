@@ -15,3 +15,9 @@
 Con `MODEL_NAME` configurado, esos tres agentes usan un modelo y las reglas quedan de respaldo; sin él, nada cambia. El modelo no decide montos, no baja el riesgo y no tiene herramientas. El texto del cliente llega a Triage y Riesgo delimitado como dato; Comunicación sigue sin recibirlo. Las reglas, ampliadas después, aciertan 65 % en 80 textos que no se usaron para escribirlas (antes 42 %).
 
 Pendiente: medir con un modelo real; calibrar con textos escritos por otras personas; la protección del mensaje es heurística y puede dejar pasar una redacción engañosa; Política depende del modelo que se configure en Clearance; Azure aún no pasa estas variables.
+
+## Revisión: similitud local como opción intermedia
+
+**Contexto.** Las reglas aciertan entre 57 % y 65 % sobre redacciones nuevas. **Decisión.** Con `WARRANT_TRIAGE=similitud`, lo que las reglas no reconocen se compara con ejemplos usando `multilingual-e5-small` local (84 % en 80 textos nuevos). Solo se paga sin persona cuando reglas y ejemplos coinciden con claridad. **Alternativa.** Un modelo generativo: mejor comprensión, pero exige clave y costo por caso. **Consecuencias.** Bien: sin claves y sin enviar texto fuera. Mal: descarga de unos 450 MB, más aprobaciones humanas, el margen se eligió con datos sintéticos, y la imagen de Docker no incluye esta dependencia.
+
+El control de confirmación no se aplica a la clasificación de un modelo generativo (`MODEL_NAME`): queda por decidir cuando se mida.

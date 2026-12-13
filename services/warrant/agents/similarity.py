@@ -58,9 +58,13 @@ class SimilarTriage(TriageAgent):
         clear = scores[ranked[0]] - scores[ranked[1]] >= self.margin
         if found:
             # La regla reconoce una causa; se descarta solo si los ejemplos dicen claramente otra cosa.
-            return _result(Category.OTHER if clear and ranked[0] is Category.OTHER else found[0])
-        return _result(ranked[0] if clear else Category.OTHER)
+            if clear and ranked[0] is Category.OTHER:
+                return _result(Category.OTHER)
+            return _result(found[0], confirmed=clear and ranked[0] is found[0])
+        # Sin regla que la respalde, la categoría sale solo del parecido.
+        return _result(ranked[0] if clear else Category.OTHER, confirmed=False)
 
 
-def _result(category: Category) -> TriageResult:
-    return TriageResult(category=category, route="persona" if category is Category.OTHER else "reembolso")
+def _result(category: Category, confirmed: bool = True) -> TriageResult:
+    return TriageResult(category=category, route="persona" if category is Category.OTHER else "reembolso",
+                        confirmed=confirmed)

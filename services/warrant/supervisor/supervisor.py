@@ -234,6 +234,9 @@ class Supervisor:
             with self.tracer.start_as_current_span("decision_de_politica"):
                 decision = self.policy.decide(triage.category, context, self.today(), claim.amount,
                                               risk=risk.level, citations=answer.citations)
+            if not triage.confirmed and decision.outcome is Outcome.AUTO:
+                decision = decision.model_copy(update={
+                    "outcome": Outcome.APPROVAL, "reasons": ("categoria_sin_confirmar",)})
             self.store.save_step(case_id, "decision", decision.model_dump(mode="json"))
             self.audit.record(case_id, "decision", grant, decision.outcome, {
                 "amount": decision.amount, "reasons": decision.reasons, "policy": decision.policy_id,

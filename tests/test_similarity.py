@@ -40,10 +40,15 @@ def test_order_of_decision(triage, text, category):
     assert triage.run(text).category is category
 
 
-def test_case_with_similarity_triage(issuer, triage):
+@pytest.mark.parametrize("text,state,paid", [
+    ("Llegó estropeado y dañado", "cerrado_reembolsado", 1),   # reglas y ejemplos coinciden
+    ("Vino estropeado", "esperando_aprobacion", 0),            # solo los ejemplos
+    ("Llegó roto", "esperando_aprobacion", 0),                 # solo las reglas
+])
+def test_only_agreement_pays_without_a_person(issuer, triage, text, state, paid):
     world = World(issuer=issuer, triage=triage)
-    _, case_id = world.submit(text="Vino estropeado")
-    assert world.case(case_id)["category"] == "producto_danado" and len(world.gateway.executed) == 1
+    _, case_id = world.submit(text=text)
+    assert world.case(case_id)["state"] == state and len(world.gateway.executed) == paid
 
 
 def test_example_file_is_valid_and_does_not_copy_the_evaluation_texts():

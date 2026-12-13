@@ -53,16 +53,23 @@ Complete `.env` (no se sube a git) y ejecute:
 
 Montos, aprobaciones y pagos siguen siendo deterministas. Con Docker: añadir `--env-file .env` al `docker compose ... up`.
 
-### Cuánto aciertan las reglas sin modelo
+## Sin clave: clasificación por similitud
 
-| Textos | Aciertos |
-|---|---|
-| 80 reclamos generados por otro modelo (Haiku) **después** de fijar las reglas | **52 (65 %)** |
-| 42 usados para ajustarlas (no sirven como medida) | 41 (98 %) |
+```powershell
+.venv\Scripts\python -m pip install -e ".[local]"
+```
 
-Lo que no entienden pasa a una persona; en los 80 solo uno acabó como reembolsable sin serlo. Antes del ajuste acertaban 34 (42 %). Con un modelo real **aún no se ha medido**: `python -m evals.runners.triage` mide ambos.
+Ponga `WARRANT_TRIAGE=similitud` en `.env`. La primera vez descarga `multilingual-e5-small` (unos 450 MB); después corre en la CPU y el texto no sale del equipo. Los ejemplos están en `policies/triage_examples.yaml`.
 
-Si ajusta las reglas mirando `triage_holdout.jsonl`, ese conjunto deja de servir como medida: genere otro.
+| Sobre 80 reclamos que no se usaron para construirlo | Solo reglas | Similitud |
+|---|---|---|
+| Categoría correcta | 46 (57 %) | **67 (84 %)** |
+
+Los generó otro modelo (Haiku), no son de clientes reales. Unos 160 ms por reclamo.
+
+**Control:** si las reglas y los ejemplos no coinciden con claridad, el reembolso no se paga solo: lo aprueba una persona. Con eso, ningún reclamo mal clasificado se pagaría solo en dos conjuntos de 80; el control se añadió tras ver esos errores, así que esa cifra no es independiente. El precio: solo **24 de 60** reclamos válidos quedan en condiciones de pagarse sin persona.
+
+Sin esta opción ni un modelo, deciden las reglas (57 % y 65 % en dos conjuntos nuevos). No ajuste ejemplos ni reglas mirando `evals/datasets/triage_*.jsonl`: dejan de servir como medida.
 
 ## Flujo
 
