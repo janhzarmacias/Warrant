@@ -2,6 +2,8 @@
 
 > **Compila, pero no se ha desplegado.** `bicep build` y `bicep lint` (0.49.2) pasan sin errores ni advertencias. Ni la plantilla ni `deploy.ps1` se han ejecutado contra Azure.
 
+Necesita una copia local de Agent Gateway en su rama `warrant-0.2` (`-GatewayDir`, por defecto `../Agent-Gateway/repo`).
+
 ```powershell
 ./deploy/azure/deploy.ps1 -ResourceGroup warrant-rg -ApiClientId <id de la app en Entra ID>
 ```

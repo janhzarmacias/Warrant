@@ -17,14 +17,14 @@ Verificado el 2026-12-12 leyendo `docs/mcp.md` y `mcp_server.py` de Clearance (c
 
 ## Cambios de 0.2 en los otros repositorios
 
-Están en ramas locales `warrant-0.2`, **sin publicar**.
+Están en la rama `warrant-0.2` de cada repositorio.
 
 | Repositorio | Commit | Cambio |
 |---|---|---|
 | Agent Gateway | `4ad0995` | Tokens delegados (persona, actor, alcance, tope y pedido), idempotencia por `operation_key`, `traceparent` anotado en auditoría (ADR 0015 allí) |
 | Clearance | `a8e091a` | El servidor MCP acepta tokens delegados de un segundo emisor |
 
-Pendiente: publicar ambas ramas, guardar el identificador de traza en la auditoría de Clearance y que el Gateway emita sus propios tramos.
+Pendiente: guardar el identificador de traza en la auditoría de Clearance y que el Gateway emita sus propios tramos.
 
 ## Agent Gateway
 

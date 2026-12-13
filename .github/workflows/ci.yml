@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: janhzarmacias/Agent-Gateway
-          ref: 4ad0995  # rama warrant-0.2 de Agent Gateway: publicarla antes de esta CI
+          ref: 4ad09956f353a0ddab1798a19da358ffa9915b7e  # rama warrant-0.2 de Agent Gateway
           path: gateway
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
@@ -33,6 +33,17 @@ jobs:
           pip install -e ".[dev]"
       - run: pytest -q tests/test_contract_gateway.py
         env: { AGENT_GATEWAY_PYTHON: /tmp/gateway/bin/python }
+  compose:  # lo que promete el README: la demo completa se levanta desde un clon limpio (RNF-12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: docker compose -f deploy/compose/docker-compose.yml up -d --build --wait
+      - run: python scripts/compose_check.py
+      - if: failure()
+        run: docker compose -f deploy/compose/docker-compose.yml logs --no-color --tail 100
   bicep:
     runs-on: ubuntu-latest
     steps:

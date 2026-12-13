@@ -95,8 +95,8 @@ services:
       init: { condition: service_completed_successfully }
 
   gateway:
-    # Necesita la rama con tokens delegados e idempotencia (sin publicar): se construye desde disco.
-    build: ${GATEWAY_DIR:-../../../Agent-Gateway/repo}
+    # Commit con tokens delegados e idempotencia (rama warrant-0.2). GATEWAY_DIR permite usar una copia local.
+    build: ${GATEWAY_DIR:-https://github.com/janhzarmacias/Agent-Gateway.git#4ad09956f353a0ddab1798a19da358ffa9915b7e}
     environment:
       AGENT_GATEWAY_CONFIG: /policy/gateway.yaml
       AGENT_GATEWAY_DELEGATION_ISSUER: warrant-local

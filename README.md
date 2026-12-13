@@ -2,21 +2,34 @@
 
 Arquitectura de referencia para resolver reclamos de clientes con agentes que pueden mover dinero, con identidad delegada, permisos que solo disminuyen y auditoría de punta a punta. **Datos sintéticos, pagos simulados, no es para producción.** Versión 0.3 (empresa).
 
-## Demo en un comando
+## Empezar
+
+Requiere Python 3.11 o posterior y git. Docker solo para la demo completa.
 
 ```bash
-pip install -e ".[dev]" && python -m warrant.demo
+git clone https://github.com/janhzarmacias/Warrant.git
+cd Warrant
+python -m venv .venv
+```
+
+Active el entorno (`.venv\Scripts\Activate.ps1` en PowerShell, `source .venv/bin/activate` en Linux o macOS) y ejecute:
+
+```bash
+pip install -e ".[dev]"
+python -m warrant.demo
 ```
 
 No necesita Docker ni claves: usa sustitutos en memoria de Agent Gateway y Clearance.
 
-Con servicios reales (Keycloak, PostgreSQL, Agent Gateway, Jaeger, API y cola de aprobación):
+## Demo completa con Docker
+
+Keycloak, PostgreSQL, Agent Gateway, Jaeger, Prometheus, Grafana, API y cola de aprobación:
 
 ```bash
 docker compose -f deploy/compose/docker-compose.yml up --build --wait
 ```
 
-Necesita Agent Gateway en su rama `warrant-0.2` (por defecto en `../Agent-Gateway/repo`, o `GATEWAY_DIR`). Comprobado el 2026-12-12: `python scripts/compose_check.py` pasa 20 verificaciones, con datos recién cargados. El primer arranque descarga imágenes y puede tardar unos 10 minutos; después, unos 3.
+Descarga Agent Gateway desde GitHub (rama `warrant-0.2`). El primer arranque baja las imágenes y puede tardar unos 10 minutos; después, unos 3. Para comprobarla, con datos recién cargados: `python scripts/compose_check.py`. Para apagarla y borrar los datos de demo: `docker compose -f deploy/compose/docker-compose.yml down -v`.
 
 | Servicio | URL | Usuario de demo |
 |---|---|---|
@@ -38,11 +51,11 @@ Copy-Item .env.example .env
 Complete `.env` (no se sube a git) y ejecute:
 
 ```powershell
-.venv\Scripts\python -m evals.runners.triage
+python -m evals.runners.triage
 ```
 
 ```powershell
-.venv\Scripts\python scripts\try_model.py "La pantalla no enciende desde que abrí la caja."
+python scripts\try_model.py "La pantalla no enciende desde que abrí la caja."
 ```
 
 | Agente | Qué hace el modelo | Si falla |
@@ -56,7 +69,7 @@ Montos, aprobaciones y pagos siguen siendo deterministas. Con Docker: añadir `-
 ## Sin clave: clasificación por similitud
 
 ```powershell
-.venv\Scripts\python -m pip install -e ".[local]"
+python -m pip install -e ".[local]"
 ```
 
 Ponga `WARRANT_TRIAGE=similitud` en `.env`. La primera vez descarga `multilingual-e5-small` (unos 450 MB); después corre en la CPU y el texto no sale del equipo. Los ejemplos están en `policies/triage_examples.yaml`.
@@ -115,12 +128,16 @@ PYTHONPATH="services:." python -m evals.runners.adversarial
 PYTHONPATH="services:." python -m evals.runners.reliability
 ```
 
-Última medición local (2026-12-12): 300 pruebas sin servicios externos, referencia 60/60, adversarial 80/80 sin violaciones, fiabilidad 20/20. Latencia p95 de la ruta automática 2 s y del paso de reembolso 107 ms ([mediciones](docs/measurements.md)). **Costo medio por caso: 0 USD, porque ningún agente usa un modelo**; las suites miden los controles, no la comprensión, y sus casos los escribió quien escribió las reglas.
+Última medición local (2026-12-13): 335 pruebas sin servicios externos, referencia 60/60, adversarial 80/80 sin violaciones, fiabilidad 20/20. Latencia p95 de la ruta automática 2 s y del paso de reembolso 107 ms ([mediciones](docs/measurements.md)). **Sin un modelo configurado el costo por caso es 0 USD.** Las suites miden los controles, no la comprensión, y sus casos los escribió quien escribió las reglas.
 
 ## Qué falta
 
-- Publicar las ramas de Agent Gateway y Clearance y ejecutar la CI.
-- Validar y desplegar la [referencia de Azure](deploy/azure/README.md): compila pero **no se ha desplegado**.
-- Modelos en los agentes (ADR 012).
+- Medir con un modelo generativo real (ADR 012).
+- Desplegar la [referencia de Azure](deploy/azure/README.md): la plantilla compila pero **no se ha desplegado**.
+- Alta disponibilidad, rotación de claves, TLS y escaneo y firma de imágenes: nada de esto está, y por eso no es para producción.
 
 Más: [manual de operación](docs/runbook.md) · [amenazas](docs/threat-model.md) · [integración](docs/integration.md) · [requisitos](docs/requirements.md) · [decisiones](docs/adr/).
+
+## Proyectos relacionados y licencia
+
+[Clearance](https://github.com/janhzarmacias/Clearance-RAG) (conocimiento con permisos) y [Agent Gateway](https://github.com/janhzarmacias/Agent-Gateway) (acciones controladas); Warrant usa la rama `warrant-0.2` de ambos. Licencia [MIT](LICENSE).
