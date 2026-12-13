@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 class ModelError(Exception):
     """El modelo no respondió o no respondió con la forma pedida."""
 
+    detail = ""  # explicación del servicio, si la dio; no se registra en logs
+
 
 @dataclass
 class Meter:
@@ -47,6 +49,14 @@ def metered():
         yield meter
     finally:
         _meter.reset(reset)
+
+
+def _explanation(response) -> str:
+    try:
+        body = response.json()
+        return str((body.get("error") or body).get("message", ""))[:400]
+    except (AttributeError, ValueError):
+        return ""
 
 
 def load_env(path: Path) -> None:
@@ -101,7 +111,9 @@ class ChatModel:
             meter.failures += 1
             status = getattr(getattr(exc, "response", None), "status_code", "")
             log.warning("modelo no disponible (%s %s); se usan las reglas", type(exc).__name__, status)
-            raise ModelError(f"{type(exc).__name__} {status}".strip()) from exc
+            error = ModelError(f"{type(exc).__name__} {status}".strip())
+            error.detail = _explanation(getattr(exc, "response", None))
+            raise error from exc
         return answer
 
     def _count(self, meter: Meter, usage: dict) -> None:

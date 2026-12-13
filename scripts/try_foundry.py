@@ -22,7 +22,8 @@ from warrant.domain import ClaimRequest
 from warrant.llm import ChatModel, ModelError, metered
 from warrant.supervisor.supervisor import API_AUDIENCE, CUSTOMER_SCOPES
 
-SCOPE = "https://ai.azure.com/.default"
+# Según el recurso, Microsoft pide un ámbito u otro.
+SCOPES = ("https://ai.azure.com/.default", "https://cognitiveservices.azure.com/.default")
 
 
 def base_url(address: str) -> str:
@@ -44,7 +45,8 @@ def preflight(model: ChatModel) -> None:
                  "403": "acceso denegado por el recurso", "404": "revise el nombre de la implementación",
                  "400": "el modelo rechazó la petición (¿admite salidas estructuradas?)"}
         status = str(exc).split()[-1]
-        raise SystemExit(f"No se pudo usar el modelo: {exc}. {hints.get(status, '')}") from exc
+        raise SystemExit(f"No se pudo usar el modelo: {exc}. {hints.get(status, '')}\n"
+                         f"Motivo según Azure: {exc.detail or 'no lo indicó'}") from exc
 
 
 def evaluate(model: ChatModel) -> None:
@@ -74,6 +76,7 @@ def one_case(model: ChatModel) -> None:
 
 
 def sign_in(tenant: str):
+    """Devuelve, para cada ámbito, una función que entrega el token. El navegador se abre una vez."""
     try:
         from azure.core.exceptions import ClientAuthenticationError
         from azure.identity import InteractiveBrowserCredential, get_bearer_token_provider
@@ -81,27 +84,40 @@ def sign_in(tenant: str):
         raise SystemExit('Falta azure-identity: pip install -e ".[foundry]"') from None
     credential = InteractiveBrowserCredential(**({"tenant_id": tenant} if tenant else {}))
     print("Se abrirá el navegador para iniciar sesión...")
-    provider = get_bearer_token_provider(credential, SCOPE)
+    providers = [get_bearer_token_provider(credential, scope) for scope in SCOPES]
     try:
-        provider()  # inicia sesión ahora, antes de llamar al modelo
+        providers[0]()  # inicia sesión ahora, antes de llamar al modelo
     except ClientAuthenticationError as exc:
         raise SystemExit(
             f"No se pudo iniciar sesión: {str(exc).splitlines()[0]}\n"
             "La página del navegador suele mostrar un código AADSTS con el motivo.\n"
             "Alternativa: vuelva a ejecutar y teclee la clave del recurso cuando se la pida.") from None
-    return provider
+    return providers
+
+
+def signed_in_model(url: str, name: str, providers: list) -> ChatModel:
+    """El primer ámbito que el recurso acepte; si ninguno, explica el último rechazo."""
+    for provider in providers[:-1]:
+        model = ChatModel(url, "", name, timeout=60, token=provider)
+        try:
+            model.json("Responde ok=true.", "hola", {"ok": {"type": "boolean"}})
+            return model
+        except ModelError as exc:
+            if not str(exc).endswith(("401", "403")):
+                break
+    return ChatModel(url, "", name, timeout=60, token=providers[-1])
 
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     url = base_url(input("Dirección del recurso de Foundry (https://...): "))
     name = input("Nombre de la implementación (deployment): ").strip()
-    key = getpass("Clave del recurso (no se ve; Enter para iniciar sesión en el navegador): ").strip()
+    key = getpass("Clave del recurso (opcional; Enter para iniciar sesión en el navegador): ").strip()
     if key:
         model = ChatModel(url, key, name, timeout=60)
     else:
-        token = sign_in(input("Id del inquilino (Enter para el predeterminado): ").strip())
-        model = ChatModel(url, "", name, timeout=60, token=token)
+        providers = sign_in(input("Id del inquilino (Enter para el predeterminado): ").strip())
+        model = signed_in_model(url, name, providers)
     preflight(model)
     evaluate(model)
     one_case(model)
