@@ -7,6 +7,7 @@ tools:
     risk: medium            # con `high` el Gateway pediría aprobación siempre
     cost_usd: 0.0
     requires_delegation: true
+    required_scope: reembolso:emitir
 
 agents:
   warrant-refund:
@@ -15,6 +16,8 @@ agents:
     autonomy: L3
     token_sha256: f525bc1c3b3d27bd142be64caa1931ad0877f22a261cd9c917cb91896172a3a7
     allowed_tools: [payments.refund]
+    delegation_actor: reembolso
+    require_delegated_token: true   # el token estático solo sirve para consultar aprobaciones
     rules:
       - { name: monto-sobre-25,  tool: payments.refund, when: { arg: amount, gt: 25 },  then: approval }
       - { name: monto-sobre-100, tool: payments.refund, when: { arg: amount, gt: 100 }, then: deny }

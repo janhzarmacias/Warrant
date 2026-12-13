@@ -14,6 +14,7 @@ import pytest
 from conftest import ROOT, World
 
 from warrant.domain import GatewayStatus
+from warrant.identity import ISSUER
 from warrant.integrations.gateway import HttpGateway
 
 PYTHON = os.environ.get("AGENT_GATEWAY_PYTHON")
@@ -24,7 +25,7 @@ ADMIN = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 
 
 @pytest.fixture
-def url(tmp_path):
+def url(tmp_path, issuer):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -32,7 +33,10 @@ def url(tmp_path):
            "AGENT_GATEWAY_CONFIG": str(ROOT / "policies" / "gateway.yaml"),
            "AGENT_GATEWAY_AUDIT": str(tmp_path / "audit.jsonl"),
            "AGENT_GATEWAY_DB": str(tmp_path / "gateway.db"),
-           "AGENT_GATEWAY_ADMIN_TOKEN": ADMIN_TOKEN}
+           "AGENT_GATEWAY_ADMIN_TOKEN": ADMIN_TOKEN,
+           "AGENT_GATEWAY_DELEGATION_ISSUER": ISSUER,
+           "AGENT_GATEWAY_DELEGATION_PUBLIC_KEY_FILE": str(tmp_path / "public.pem")}
+    (tmp_path / "public.pem").write_bytes(issuer.public_pem())
     process = subprocess.Popen(
         [PYTHON, "-m", "uvicorn", "--factory", "agent_gateway.app:app_from_env", "--port", str(port),
          "--log-level", "error"], env=env)
@@ -55,9 +59,19 @@ def url(tmp_path):
         process.wait(10)
 
 
-def refund(url, amount, risk="bajo", order="PED-001-01", token=AGENT_TOKEN):
-    return HttpGateway(url, token).refund(order_id=order, amount=Decimal(amount), risk=risk,
-                                          operation_key=f"refund:{order}", on_behalf_of="CLI-001")
+def delegated(issuer, amount, order, subject="CLI-001", cap=None):
+    """La misma cadena que construye el supervisor: cliente -> supervisor -> reembolso."""
+    root = issuer.verifier.verify(issuer.issue(subject, "warrant-api", {"reembolso:emitir"}), "warrant-api")
+    mine = issuer.verifier.verify(issuer.delegate(root, "supervisor", "warrant-api", {"reembolso:emitir"}),
+                                  "warrant-api")
+    return issuer.delegate(mine, "reembolso", "agent-gateway", {"reembolso:emitir"}, order_id=order,
+                           max_amount=cap or Decimal(amount))
+
+
+def refund(url, issuer, amount, risk="bajo", order="PED-001-01", token=None, key=None):
+    return HttpGateway(url, AGENT_TOKEN).refund(
+        order_id=order, amount=Decimal(amount), risk=risk, operation_key=key or f"refund:{order}",
+        on_behalf_of="CLI-001", delegated_token=token or delegated(issuer, amount, order))
 
 
 @pytest.mark.parametrize("amount,risk,status", [
@@ -66,12 +80,18 @@ def refund(url, amount, risk="bajo", order="PED-001-01", token=AGENT_TOKEN):
     ("100.01", "bajo", GatewayStatus.DENIED), ("10", "medio", GatewayStatus.APPROVAL_REQUIRED),
     ("10", "alto", GatewayStatus.DENIED),
 ])
-def test_thresholds_match_warrant(url, amount, risk, status):
-    assert refund(url, amount, risk).status is status
+def test_thresholds_match_warrant(url, issuer, amount, risk, status):
+    assert refund(url, issuer, amount, risk).status is status
 
 
-def test_bad_token_is_denied(url):
-    assert refund(url, "10", token="otro").status is GatewayStatus.DENIED
+@pytest.mark.parametrize("bad", ["otro", AGENT_TOKEN])
+def test_static_or_unknown_token_cannot_move_money(url, issuer, bad):
+    assert refund(url, issuer, "10", token=bad).status is GatewayStatus.DENIED
+
+
+def test_gateway_enforces_the_delegated_cap(url, issuer):
+    result = refund(url, issuer, "20", token=delegated(issuer, "10", "PED-001-01"))
+    assert result.status is GatewayStatus.DENIED and result.reason == "delegation_amount_cap"
 
 
 @pytest.mark.parametrize("approve,state", [(True, "cerrado_reembolsado"), (False, "cerrado_denegado")])
@@ -113,7 +133,6 @@ def test_revoked_approval_goes_to_a_person(url, issuer):
     assert world.supervisor.process(token, case_id) == "escalado"
 
 
-def test_gateway_has_no_idempotency(url):
-    """Documenta el hueco que cubre Warrant (ADR 008). Si empieza a fallar, el Gateway ya lo resuelve."""
-    first, second = refund(url, "50"), refund(url, "50")
-    assert first.approval_id != second.approval_id
+def test_same_operation_key_is_not_repeated(url, issuer):
+    first, second = refund(url, issuer, "50"), refund(url, issuer, "50")
+    assert first.approval_id == second.approval_id

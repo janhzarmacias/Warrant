@@ -83,7 +83,7 @@ class TokenIssuer:
 
     def delegate(self, parent: Grant, actor: str, audience: str, scopes: set[str], ttl: int = 120,
                  max_amount: Decimal | None = None, order_id: str | None = None,
-                 allowed: frozenset[str] | None = None) -> str:
+                 allowed: frozenset[str] | None = None, groups: tuple[str, ...] = ()) -> str:
         """Nuevo token para `actor`. Alcance, monto, tiempo y pedido solo pueden reducirse.
 
         `allowed` es el alcance máximo del agente; pedir algo fuera de él o del padre se rechaza.
@@ -105,9 +105,9 @@ class TokenIssuer:
             order_id = parent.order_id
         expires = min(int(self._clock()) + ttl, parent.expires_at)
         return self._sign(parent.subject, audience, scopes, (*parent.actors, actor), expires,
-                          max_amount, order_id)
+                          max_amount, order_id, groups)
 
-    def _sign(self, subject, audience, scopes, actors, expires, max_amount, order_id) -> str:
+    def _sign(self, subject, audience, scopes, actors, expires, max_amount, order_id, groups=()) -> str:
         claims = {
             "iss": ISSUER, "sub": subject, "aud": audience, "scope": " ".join(sorted(scopes)),
             "iat": int(self._clock()), "exp": expires, "jti": uuid.uuid4().hex,
@@ -118,6 +118,8 @@ class TokenIssuer:
             claims["max_amount"] = str(max_amount)
         if order_id is not None:
             claims["order_id"] = order_id
+        if groups:  # rol con el que el agente consulta conocimiento (no se hereda)
+            claims["groups"] = list(groups)
         return jwt.encode(claims, self._key, algorithm="RS256")
 
 

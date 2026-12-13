@@ -94,6 +94,18 @@ class KnowledgeAnswer(Contract):
     citations: tuple[Citation, ...] = ()
 
 
+class RiskResult(Contract):
+    level: str  # bajo | medio | alto
+    score: int = Field(ge=0, le=100)
+    reasons: tuple[str, ...] = ()
+    flags: tuple[str, ...] = ()
+
+
+class Draft(Contract):
+    text: str = Field(min_length=1, max_length=600)
+    requires_review: bool = False
+
+
 class Outcome(StrEnum):
     AUTO = "automatico"
     APPROVAL = "aprobacion_humana"

@@ -15,49 +15,47 @@ Verificado el 2026-12-12 leyendo `docs/mcp.md` y `mcp_server.py` de Clearance (c
 | Resultado de aprobaciones | "por confirmar" | `GET /v1/approvals/{id}` | Consulta al reanudar el caso |
 | Herramientas MCP de Clearance | "por confirmar" | `ask`, `search_documents`, `list_my_documents` | Usa `ask`; `abstained` o sin citas escala |
 
+## Cambios de 0.2 en los otros repositorios
+
+Están en ramas locales `warrant-0.2`, **sin publicar**.
+
+| Repositorio | Commit | Cambio |
+|---|---|---|
+| Agent Gateway | `5906acc` | Tokens delegados (persona, actor, alcance, tope y pedido), idempotencia por `operation_key`, `traceparent` anotado en auditoría (ADR 0015 allí) |
+| Clearance | `44d0c06` | El servidor MCP acepta tokens delegados de un segundo emisor |
+
+Pendiente: publicar ambas ramas, guardar el identificador de traza en la auditoría de Clearance y que el Gateway emita sus propios tramos.
+
 ## Agent Gateway
 
-Contrato verificado el 2026-12-12 contra el commit `c4dd74d` (`tests/test_contract_gateway.py`):
+`POST /v1/tool-calls` con el token delegado y `X-Agent-Id: warrant-refund`; la política es `policies/gateway.yaml`. Contrato: `tests/test_contract_gateway.py`.
 
 ```powershell
-$env:AGENT_GATEWAY_PYTHON="<entorno con agent-gateway>\Scripts\python.exe"; python -m pytest tests/test_contract_gateway.py
+$env:AGENT_GATEWAY_PYTHON="<entorno con agent-gateway>/Scripts/python.exe"; python -m pytest tests/test_contract_gateway.py
 ```
 
-Solo un rechazo por regla de argumentos deniega el reclamo. Suspensión, presupuesto, credenciales, y aprobaciones vencidas o revocadas pasan el caso a una persona.
-
-`POST /v1/tool-calls` con `Authorization: Bearer <token>` y `X-Agent-Id: warrant-refund`. La política es `policies/gateway.yaml`. Para aprobar en la demo:
-
-```bash
-curl -X POST http://localhost:8080/v1/approvals/<id>/decision \
-  -H "Authorization: Bearer admin-solo-demo" -H "Content-Type: application/json" \
-  -d '{"approve": true, "approver": "operador-demo"}'
-```
-
-y después `POST /cases/<caso>/resume` en Warrant.
+Solo un rechazo por regla de argumentos deniega el reclamo; cualquier otro, y las aprobaciones vencidas o revocadas, pasan el caso a una persona.
 
 ## Clearance
 
-Contrato verificado el 2026-12-12 (commit `0ee813c`, `tests/test_contract_clearance.py`) y flujo completo con los tres proyectos.
-
-El corpus de Clearance no trae reglas sobre producto dañado ni entrega tardía: sin la política de Warrant responde "no sé" y esos casos se escalan. `deploy/compose/clearance-override.yml` la añade sin modificar su repositorio.
+No forma parte del compose de Warrant. Con Warrant ya levantado, en la carpeta de Clearance (rama `warrant-0.2`):
 
 ```powershell
 $env:WARRANT_DIR="<carpeta de Warrant>"
-docker compose -f docker-compose.yml -f "$env:WARRANT_DIR/deploy/compose/clearance-override.yml" up -d --wait
-$env:CLEARANCE_TOKEN = docker compose exec -T api rag-acl mcp-token elena
+docker compose -f docker-compose.yml -f "$env:WARRANT_DIR/deploy/compose/clearance-override.yml" up -d --build --wait
 ```
 
-Esos tres comandos se ejecutan en la carpeta de Clearance. En la de Warrant, con el mismo terminal:
+Y en la de Warrant:
 
 ```powershell
-$env:CLEARANCE_MCP_URL="http://host.docker.internal:8001/mcp"; docker compose -f deploy/compose/docker-compose.yml up -d --build --wait
+$env:CLEARANCE_MCP_URL="http://host.docker.internal:8001/mcp"; docker compose -f deploy/compose/docker-compose.yml up -d --wait
 ```
 
-El token vence en una hora; después los casos se escalan hasta renovarlo. Para retirar la política: `docker compose up -d --wait` en Clearance.
+El agente de Política presenta su token delegado: Clearance registra al cliente como persona y `soporte` como rol. Ya no hace falta un token de servicio. El corpus de Clearance no trae reglas sobre producto dañado ni entrega tardía; el override añade la política de Warrant.
 
-## Limitaciones de 0.1
+## Limitaciones
 
-- Ni Clearance ni el Gateway validan los tokens delegados de Warrant; `on_behalf_of` lo declara Warrant y el Gateway se autentica con token estático.
-- Sin Clearance se usa un sustituto local (`policies/knowledge/`) que filtra por rol en Python: sirve para la demo, no prueba nada sobre fugas.
-- Sin Docker, el Gateway se sustituye por `SimulatedGateway`, que replica las reglas pero no presupuesto, frecuencia ni auditoría.
-- La verificación de la cadena de auditoría del Gateway (`/v1/audit/verify`) queda para 0.2.
+- La identidad delegada la emite Warrant, no Keycloak (ADR 005), y el compose usa un Keycloak propio en el puerto 8082, no el de Clearance.
+- El agente consulta aprobaciones con un token estático.
+- Sin Clearance se usa un sustituto local que filtra en Python: no prueba nada sobre fugas.
+- Sin Docker, `SimulatedGateway` replica las reglas pero no presupuesto, frecuencia ni auditoría.

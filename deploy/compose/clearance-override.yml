@@ -1,7 +1,7 @@
-# Añade la política de Warrant al corpus de Clearance y permite llamarlo desde un contenedor.
-# Desde la carpeta de Clearance, con WARRANT_DIR apuntando a este repositorio:
-#   docker compose -f docker-compose.yml -f "$WARRANT_DIR/deploy/compose/clearance-override.yml" up -d --wait
-# Para retirarla: `docker compose up -d --wait` (la sincronización quita el documento).
+# Hace que Clearance (rama warrant-0.2) acepte los tokens delegados de Warrant y tenga su política.
+# Primero levantar Warrant (crea la clave). Después, desde la carpeta de Clearance:
+#   docker compose -f docker-compose.yml -f "$WARRANT_DIR/deploy/compose/clearance-override.yml" up -d --build --wait
+# Para retirarlo: `docker compose up -d --wait` (la sincronización quita el documento).
 services:
   init:
     volumes:
@@ -9,3 +9,12 @@ services:
   mcp:
     environment:
       MCP_ALLOWED_HOSTS: "localhost:*,127.0.0.1:*,host.docker.internal:*"
+      DELEGATION_ISSUER: warrant-local
+      DELEGATION_PUBLIC_KEY_FILE: /warrant/warrant-public.pem
+    volumes:
+      - warrant-public:/warrant:ro
+
+volumes:
+  warrant-public:
+    external: true
+    name: warrant_public

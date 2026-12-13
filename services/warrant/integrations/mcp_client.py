@@ -10,11 +10,14 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from ..errors import TransientError
+from ..telemetry import current_headers
 
 
 def call_tool(url: str, token: str, tool: str, arguments: dict, timeout: float = 10) -> dict:
+    trace_headers = current_headers()  # fuera del bucle: conserva el contexto del caso
+
     async def run():
-        headers = {"Authorization": f"Bearer {token}"}
+        headers = {"Authorization": f"Bearer {token}", **trace_headers}
         async with httpx2.AsyncClient(headers=headers, timeout=timeout) as http:
             async with Client(streamable_http_client(url, http_client=http)) as client:
                 return await client.call_tool(tool, arguments)

@@ -1,0 +1,10 @@
+# Señales de abuso y sus puntos. Menos de `medium_from`: bajo; desde `high_from`: alto.
+version: "1.0.0"
+medium_from: 30
+high_from: 70
+many_claims: 4            # reclamos previos a partir de los cuales hay señal
+many_claims_points: 30
+repeated_refunds: 3       # reembolsos previos
+repeated_refunds_points: 40
+amount_over_order_points: 30
+instructions_points: 40

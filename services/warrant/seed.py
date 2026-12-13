@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import os
 import random
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
+
+import httpx
 
 from .config import database_url, key_path
 from .domain import Order
@@ -40,8 +45,21 @@ def seed(store: Store, today: date, customers: int = 5, seed_value: int = 42) ->
                 delivered_on=None if delivered is None else day(delivered), charges=charges))
 
 
+def publish_public_material(directory: Path, issuer: TokenIssuer) -> None:
+    """Carpeta aparte de la clave privada: es lo único que montan los servicios que solo validan."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "warrant-public.pem").write_bytes(issuer.public_pem())
+    jwks_url = os.environ.get("KEYCLOAK_JWKS_URL")
+    if jwks_url:  # Agent Gateway lee las claves de Keycloak de un archivo, no por red
+        keys = httpx.get(jwks_url, timeout=10).raise_for_status().json()["keys"]
+        signing = [k for k in keys if k.get("use") == "sig"]
+        (directory / "keycloak-jwks.json").write_text(json.dumps({"keys": signing}), encoding="utf-8")
+
+
 def main() -> None:
-    TokenIssuer.from_file(key_path())  # la clave existe antes de que arranquen los servicios
+    issuer = TokenIssuer.from_file(key_path())  # la clave existe antes de que arranquen los servicios
+    # Los servicios que validan tokens delegados solo reciben la clave pública.
+    publish_public_material(Path(os.environ.get("WARRANT_PUBLIC_DIR", key_path().parent)), issuer)
     store = Store(make_engine(database_url()))
     store.init_schema()
     if store.has_data():

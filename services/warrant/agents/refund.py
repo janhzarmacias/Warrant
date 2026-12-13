@@ -24,4 +24,5 @@ class RefundAgent:
         if grant.max_amount is None or amount > grant.max_amount:
             raise AttenuationError("el monto supera el tope delegado")
         return self.gateway.refund(order_id=order_id, amount=amount, risk=risk,
-                                   operation_key=operation_key, on_behalf_of=grant.subject)
+                                   operation_key=operation_key, on_behalf_of=grant.subject,
+                                   delegated_token=token)

@@ -11,6 +11,7 @@ from .integrations.gateway import HttpGateway, SimulatedGateway
 from .integrations.knowledge import ClearanceKnowledge, LocalKnowledge
 from .integrations.orders import InProcessOrders, McpOrders
 from .mcp_orders.service import OrderService
+from .oidc import KeycloakVerifier
 from .policy import RefundPolicy
 from .store import Store, make_engine
 from .supervisor.supervisor import Supervisor
@@ -28,6 +29,11 @@ def key_path() -> Path:
     return Path(os.environ.get("WARRANT_KEY_FILE", root() / "warrant-key.pem"))
 
 
+def keycloak() -> KeycloakVerifier | None:
+    issuer = os.environ.get("KEYCLOAK_ISSUER")
+    return KeycloakVerifier(issuer, os.environ["KEYCLOAK_JWKS_URL"]) if issuer else None
+
+
 def build_supervisor() -> Supervisor:
     env = os.environ
     store = Store(make_engine(database_url()))
@@ -37,9 +43,10 @@ def build_supervisor() -> Supervisor:
 
     orders = (McpOrders(env["ORDERS_MCP_URL"]) if env.get("ORDERS_MCP_URL")
               else InProcessOrders(OrderService(store, issuer.verifier)))
-    knowledge = (ClearanceKnowledge(env["CLEARANCE_MCP_URL"], env["CLEARANCE_TOKEN"])
+    knowledge = (ClearanceKnowledge(env["CLEARANCE_MCP_URL"], env.get("CLEARANCE_TOKEN") or None)
                  if env.get("CLEARANCE_MCP_URL") else LocalKnowledge(root() / "policies" / "knowledge"))
     gateway = (HttpGateway(env["GATEWAY_URL"], env["GATEWAY_AGENT_TOKEN"])
                if env.get("GATEWAY_URL") else SimulatedGateway(policy.auto_max, policy.approval_max))
     return Supervisor(store=store, audit=AuditLog(store), issuer=issuer, orders=orders,
-                      knowledge=knowledge, gateway=gateway, policy=policy)
+                      knowledge=knowledge, gateway=gateway, policy=policy,
+                      risk_rules=root() / "policies" / "risk.yaml")

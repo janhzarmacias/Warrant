@@ -31,6 +31,8 @@ cases = Table(
     Column("order_id", String(64)), Column("claim", Text), Column("state", String(32)),
     Column("category", String(32), nullable=True), Column("message", Text, nullable=True),
     Column("created_at", String(32)), Column("closed_at", String(32), nullable=True),
+    Column("risk", String(8), nullable=True), Column("flags", String(200), nullable=True),
+    Column("message_status", String(16), nullable=True), Column("traceparent", String(64), nullable=True),
 )
 case_steps = Table(
     "case_steps", metadata, Column("case_id", String(64), primary_key=True), Column("step", String(32), primary_key=True),
@@ -164,6 +166,17 @@ class Store:
         with self.engine.begin() as conn:
             conn.execute(insert(case_steps).values(
                 case_id=case_id, step=step, output=json.dumps(output), finished_at=now_iso()))
+
+    def annotate(self, case_id: str, **fields) -> None:
+        with self.engine.begin() as conn:
+            conn.execute(update(cases).where(cases.c.id == case_id).values(**fields))
+
+    def list_cases(self, **where) -> list[dict]:
+        query = select(cases).order_by(cases.c.created_at)
+        for column, value in where.items():
+            query = query.where(cases.c[column] == value)
+        with self.engine.connect() as conn:
+            return [dict(r) for r in conn.execute(query).mappings()]
 
     # --- operaciones con efectos ---
     def claim_operation(self, key: str, case_id: str, amount) -> dict | None:

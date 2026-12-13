@@ -34,17 +34,17 @@ def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         env = {**os.environ, "DATABASE_URL": f"sqlite:///{Path(tmp, 'w.db').as_posix()}",
                "WARRANT_KEY_FILE": str(Path(tmp, "k.pem")), "WARRANT_ROOT": str(ROOT),
-               "ORDERS_MCP_URL": "http://127.0.0.1:9001/mcp", "WARRANT_DEMO_LOGIN": "1"}
+               "ORDERS_MCP_URL": "http://127.0.0.1:19001/mcp", "WARRANT_DEMO_LOGIN": "1", "PORT": "19001"}
         subprocess.run([sys.executable, "-m", "warrant.seed"], env=env, check=True)
         processes = [
             subprocess.Popen([sys.executable, "-m", "warrant.mcp_orders"], env=env),
             subprocess.Popen([sys.executable, "-m", "uvicorn", "--factory", "warrant.api.app:create_app",
-                              "--port", "9000", "--log-level", "warning"], env=env),
+                              "--port", "19000", "--log-level", "warning"], env=env),
         ]
         try:
-            wait("http://127.0.0.1:9000/healthz")
-            wait("http://127.0.0.1:9001/mcp")
-            with httpx.Client(base_url="http://127.0.0.1:9000", timeout=30) as api:
+            wait("http://127.0.0.1:19000/healthz")
+            wait("http://127.0.0.1:19001/mcp")
+            with httpx.Client(base_url="http://127.0.0.1:19000", timeout=30) as api:
                 token = api.post("/demo/token", json={"customer_id": "CLI-001"}).json()["access_token"]
                 api.headers["Authorization"] = f"Bearer {token}"
                 case = api.post("/cases", json={"order_id": "PED-001-01", "text": "Llegó dañado"}).json()

@@ -1,0 +1,151 @@
+{
+  "realm": "warrant",
+  "enabled": true,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "customer"
+      },
+      {
+        "name": "approver"
+      },
+      {
+        "name": "operator"
+      },
+      {
+        "name": "auditor"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "warrant-cli",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "aud-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "included.custom.audience": "warrant-api"
+          }
+        },
+        {
+          "name": "aud-gateway",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "included.custom.audience": "agent-gateway"
+          }
+        },
+        {
+          "name": "roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String"
+          }
+        },
+        {
+          "name": "customer_id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "user.attribute": "customer_id",
+            "claim.name": "customer_id",
+            "jsonType.label": "String"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "cliente1",
+      "enabled": true,
+      "email": "cliente1@example.com",
+      "emailVerified": true,
+      "firstName": "cliente1",
+      "lastName": "Demo",
+      "realmRoles": [
+        "customer"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-solo-local",
+          "temporary": false
+        }
+      ],
+      "attributes": {
+        "customer_id": [
+          "CLI-001"
+        ]
+      }
+    },
+    {
+      "username": "cliente2",
+      "enabled": true,
+      "email": "cliente2@example.com",
+      "emailVerified": true,
+      "firstName": "cliente2",
+      "lastName": "Demo",
+      "realmRoles": [
+        "customer"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-solo-local",
+          "temporary": false
+        }
+      ],
+      "attributes": {
+        "customer_id": [
+          "CLI-002"
+        ]
+      }
+    },
+    {
+      "username": "operador",
+      "enabled": true,
+      "email": "operador@example.com",
+      "emailVerified": true,
+      "firstName": "operador",
+      "lastName": "Demo",
+      "realmRoles": [
+        "approver",
+        "operator",
+        "auditor"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "demo-solo-local",
+          "temporary": false
+        }
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\": [{\"name\": \"username\"}, {\"name\": \"email\"}, {\"name\": \"firstName\"}, {\"name\": \"lastName\"}], \"unmanagedAttributePolicy\": \"ADMIN_EDIT\"}"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -42,19 +42,18 @@ class LocalKnowledge:
 
 
 class ClearanceKnowledge:
-    """Herramienta `ask` de Clearance (docs/mcp.md).
+    """Herramienta `ask` de Clearance (docs/mcp.md), con el token delegado del agente de Política.
 
-    0.1: usa un token de Clearance de un usuario de soporte (`CLEARANCE_TOKEN`); el token delegado
-    de Warrant todavía no es aceptado allí. Se corrige en 0.2 con intercambio de tokens.
+    `clearance_token` solo sirve para un Clearance sin soporte de delegación (0.1).
     """
 
-    def __init__(self, url: str, clearance_token: str, caller=call_tool) -> None:
+    def __init__(self, url: str, clearance_token: str | None = None, caller=call_tool) -> None:
         self.url = url
         self._token = clearance_token
         self._call = caller
 
     def ask(self, token: str, category: Category) -> KnowledgeAnswer:
-        reply = self._call(self.url, self._token, "ask", {"question": _QUESTIONS[category]})
+        reply = self._call(self.url, self._token or token, "ask", {"question": _QUESTIONS[category]})
         citations = tuple(
             Citation(doc_id=c["doc_id"], title=c["title"], section=c.get("section") or "")
             for c in reply.get("citations", []))

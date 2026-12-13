@@ -2,23 +2,31 @@
 
 from __future__ import annotations
 
+import contextvars
 import threading
 import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as StepTimeout
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
-from ..agents.base import ORDERS, POLICY, REFUND, TRIAGE, AgentSpec
+from opentelemetry import trace
+
+from ..agents.base import COMMUNICATION, ORDERS, POLICY, REFUND, RISK, TRIAGE, AgentSpec
+from ..agents.communication import CommunicationAgent
 from ..agents.orders import OrdersAgent
 from ..agents.policy import PolicyAgent
 from ..agents.refund import RefundAgent
+from ..agents.risk import RiskAgent
 from ..agents.triage import TriageAgent
 from ..audit import AuditLog
 from ..domain import (
-    TERMINAL_STATES, CaseState, ClaimRequest, Decision, GatewayResult, GatewayStatus,
-    KnowledgeAnswer, OrderContext, Outcome, TriageResult,
+    TERMINAL_STATES, CaseState, ClaimRequest, Decision, Draft, GatewayResult, GatewayStatus,
+    KnowledgeAnswer, OrderContext, Outcome, RiskResult, TriageResult,
 )
 from ..errors import AuthError, NotFound, TransientError, UnknownOutcome
 from ..identity import Grant, TokenIssuer
@@ -27,6 +35,7 @@ from ..integrations.knowledge import KnowledgeBase
 from ..integrations.orders import OrdersGateway
 from ..policy import RefundPolicy
 from ..store import Store
+from ..telemetry import propagator
 
 API_AUDIENCE = "warrant-api"
 SUPERVISOR = "supervisor"
@@ -36,19 +45,15 @@ CUSTOMER_SCOPES = frozenset(
 _PROGRESS = [CaseState.RECEIVED, CaseState.TRIAGED, CaseState.ORDER_FETCHED,
              CaseState.POLICY_CHECKED, CaseState.DECIDED]
 
-MESSAGES = {
-    CaseState.REFUNDED: "Su reembolso de {amount} {currency} fue procesado.",
-    CaseState.DENIED: "No podemos aprobar el reembolso ({reason}).",
-    CaseState.ESCALATED: "Una persona de nuestro equipo revisará su caso.",
-    CaseState.AWAITING_APPROVAL: "Su reembolso está pendiente de aprobación por una persona.",
-}
+RISK_RULES = Path("policies") / "risk.yaml"
 
 
 class Supervisor:
     def __init__(self, *, store: Store, audit: AuditLog, issuer: TokenIssuer, orders: OrdersGateway,
                  knowledge: KnowledgeBase, gateway: ActionGateway, policy: RefundPolicy,
                  today: Callable[[], date] = date.today, sleep: Callable[[float], None] = time.sleep,
-                 attempts: int = 3) -> None:
+                 attempts: int = 3, risk_rules: Path | None = None, step_timeout: float = 15,
+                 tracer_provider=None) -> None:
         self.store, self.audit, self.issuer, self.policy = store, audit, issuer, policy
         self.today, self.sleep, self.attempts = today, sleep, attempts
         self.gateway = gateway
@@ -56,14 +61,24 @@ class Supervisor:
         self.orders = OrdersAgent(orders)
         self.knowledge = PolicyAgent(knowledge)
         self.refunds = RefundAgent(gateway, issuer.verifier)
+        self.risk = RiskAgent(orders, risk_rules or Path(__file__).resolve().parents[3] / RISK_RULES)
+        self.communication = CommunicationAgent()
+        self.step_timeout = step_timeout
+        self.tracer = trace.get_tracer("warrant", tracer_provider=tracer_provider)
+        self._pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="agente")
         self._locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
     # --- entrada ---
     def open_case(self, token: str, claim: ClaimRequest) -> str:
         grant = self._customer(token)
         case_id = f"CASE-{uuid.uuid4().hex[:16]}"
-        self.store.create_case(case_id, grant.subject, claim.order_id, claim.model_dump_json())
-        self.audit.record(case_id, "caso.creado", grant, detail={"order_id": claim.order_id})
+        with self.tracer.start_as_current_span("caso", attributes={
+                "warrant.case_id": case_id, "warrant.subject": grant.subject}):
+            carrier: dict[str, str] = {}
+            propagator.inject(carrier)
+            self.store.create_case(case_id, grant.subject, claim.order_id, claim.model_dump_json())
+            self.store.annotate(case_id, traceparent=carrier.get("traceparent"))
+            self.audit.record(case_id, "caso.creado", grant, detail={"order_id": claim.order_id})
         return case_id
 
     def submit(self, token: str, claim: ClaimRequest) -> str:
@@ -93,6 +108,18 @@ class Supervisor:
             if CaseState(case["state"]) in TERMINAL_STATES:
                 return CaseState(case["state"])
             grant = self._customer(token)
+            with self._case_span(case, "supervisor"):
+                self._guarded(case, grant)
+            return CaseState(self.store.get_case(case_id)["state"])
+
+    def _case_span(self, case: dict, name: str):
+        """Todo lo del caso, incluidas las reanudaciones, cuelga de la traza guardada."""
+        parent = propagator.extract({"traceparent": case.get("traceparent") or ""})
+        return self.tracer.start_as_current_span(
+            name, context=parent, attributes={"warrant.case_id": case["id"]})
+
+    def _guarded(self, case: dict, grant: Grant) -> None:
+            case_id = case["id"]
             try:
                 own = self._delegate(case_id, grant, SUPERVISOR, API_AUDIENCE, set(grant.scopes))
                 self._run(case, self.issuer.verifier.verify(own, API_AUDIENCE))
@@ -104,6 +131,17 @@ class Supervisor:
                 self._escalate(case_id, grant, "resultado_desconocido")
             except AuthError:
                 self._escalate(case_id, grant, "autorizacion_rechazada")
+
+    def settle_approval(self, case_id: str, approver: str) -> CaseState:
+        """Tras la decisión de un operador: cierra el caso sin necesitar el token del cliente."""
+        with self._locks[case_id]:
+            case = self.store.get_case(case_id)
+            if CaseState(case["state"]) is CaseState.AWAITING_APPROVAL:
+                grant = Grant(subject=case["customer_id"], audience=API_AUDIENCE,
+                              scopes=frozenset({"aprobacion:registrar"}), actors=(approver, SUPERVISOR),
+                              expires_at=0, token_id="")
+                with self._case_span(case, "aprobacion"):
+                    self._check_approval(case, grant)
             return CaseState(self.store.get_case(case_id)["state"])
 
     def _run(self, case: dict, grant: Grant) -> None:
@@ -126,10 +164,16 @@ class Supervisor:
                             lambda t: self.knowledge.run(t, triage.category))
         self._advance(case_id, CaseState.POLICY_CHECKED)
 
+        risk = self._step(case_id, "riesgo", RiskResult, grant, RISK, {"reclamos:leer"},
+                          lambda t: self.risk.run(t, context, claim.text, claim.amount, case_id),
+                          order_id=claim.order_id)
+        self.store.annotate(case_id, risk=risk.level, flags=",".join(risk.flags))
+
         saved = self.store.get_step(case_id, "decision")
         if saved is None:
-            decision = self.policy.decide(triage.category, context, self.today(), claim.amount,
-                                          citations=answer.citations)
+            with self.tracer.start_as_current_span("decision_de_politica"):
+                decision = self.policy.decide(triage.category, context, self.today(), claim.amount,
+                                              risk=risk.level, citations=answer.citations)
             self.store.save_step(case_id, "decision", decision.model_dump(mode="json"))
             self.audit.record(case_id, "decision", grant, decision.outcome, {
                 "amount": decision.amount, "reasons": decision.reasons, "policy": decision.policy_id,
@@ -143,9 +187,9 @@ class Supervisor:
         elif decision.outcome is Outcome.ESCALATE:
             self._close(case_id, grant, CaseState.ESCALATED, decision, decision.reasons[0])
         else:
-            self._refund(case_id, grant, claim.order_id, decision)
+            self._refund(case_id, grant, claim.order_id, decision, risk.level)
 
-    def _refund(self, case_id: str, grant: Grant, order_id: str, decision: Decision) -> None:
+    def _refund(self, case_id: str, grant: Grant, order_id: str, decision: Decision, level: str) -> None:
         key = f"refund:{order_id}"
         previous = self.store.claim_operation(key, case_id, decision.amount)
         if previous is not None:
@@ -157,9 +201,11 @@ class Supervisor:
         self.audit.record(case_id, "reembolso.solicitado", acting,
                           detail={"amount": decision.amount, "operation_key": key})
         # Si la política pide aprobación, se declara riesgo medio para que el Gateway también la exija.
-        risk = "medio" if decision.outcome is Outcome.APPROVAL else "bajo"
+        risk = "medio" if decision.outcome is Outcome.APPROVAL else level
         try:
-            result = self._call_gateway(token, order_id, decision.amount, risk, key)
+            with self.tracer.start_as_current_span("agente.reembolso", attributes={
+                    "warrant.case_id": case_id, "warrant.agent": REFUND.name}):
+                result = self._call_gateway(token, order_id, decision.amount, risk, key)
         except TransientError:
             self.store.update_operation(key, "denegado", detail="gateway_inaccesible")
             raise
@@ -253,11 +299,14 @@ class Supervisor:
         if saved is not None:
             return model.model_validate(saved)
         token = self._delegate(case_id, grant, agent.name, agent.audience, scopes,
-                               allowed=agent.max_scopes, **limits)
+                               allowed=agent.max_scopes, groups=agent.groups, **limits)
         acting = self.issuer.verifier.verify(token, agent.audience)
         for attempt in range(1, self.attempts + 1):
             try:
-                output = model.model_validate(run(token).model_dump())
+                with self.tracer.start_as_current_span(f"agente.{name}", attributes={
+                        "warrant.case_id": case_id, "warrant.agent": agent.name,
+                        "warrant.subject": grant.subject, "warrant.attempt": attempt}):
+                    output = model.model_validate(self._with_timeout(run, token).model_dump())
                 break
             except TransientError:
                 if attempt == self.attempts:
@@ -268,6 +317,14 @@ class Supervisor:
         self.audit.record(case_id, f"agente.{name}", acting)
         return output
 
+    def _with_timeout(self, run, token: str):
+        """Los pasos que pasan por aquí solo leen: abandonar uno lento no deja efectos a medias."""
+        future = self._pool.submit(contextvars.copy_context().run, run, token)
+        try:
+            return future.result(timeout=self.step_timeout)
+        except StepTimeout as exc:
+            raise TransientError("tiempo límite excedido") from exc
+
     def _advance(self, case_id: str, target: CaseState, **fields) -> None:
         current = CaseState(self.store.get_case(case_id)["state"])
         if current in _PROGRESS and _PROGRESS.index(current) < _PROGRESS.index(target):
@@ -275,11 +332,16 @@ class Supervisor:
 
     def _close(self, case_id: str, grant: Grant, state: CaseState, decision: Decision | None,
                reason: str = "") -> None:
-        message = MESSAGES[state].format(
-            amount=decision.amount if decision else "", currency=self.policy.currency,
-            reason=reason.replace("_", " "))
-        self.store.transition(case_id, state, message=message)
+        saved = self.store.get_step(case_id, "riesgo")
+        risk = RiskResult.model_validate(saved) if saved else None
+        with self.tracer.start_as_current_span("agente.comunicacion", attributes={
+                "warrant.case_id": case_id, "warrant.agent": COMMUNICATION.name}):
+            draft: Draft = self.communication.run(
+                state, decision.amount if decision else None, self.policy.currency, reason, risk)
+        status = "borrador" if draft.requires_review else "enviado"
+        self.store.transition(case_id, state, message=draft.text, message_status=status)
         self.audit.record(case_id, "caso.estado", grant, state, {"reason": reason} if reason else None)
+        self.audit.record(case_id, f"mensaje.{status}", grant)
 
     def _escalate(self, case_id: str, grant: Grant, reason: str) -> None:
         if CaseState(self.store.get_case(case_id)["state"]) not in TERMINAL_STATES:

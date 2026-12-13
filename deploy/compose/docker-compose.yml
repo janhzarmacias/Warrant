@@ -1,4 +1,4 @@
-# Demo local: API, servidor MCP de pedidos, PostgreSQL y Agent Gateway.
+# Demo local: API, cola de aprobación, MCP de pedidos, PostgreSQL, Keycloak, Agent Gateway y Jaeger.
 #   docker compose -f deploy/compose/docker-compose.yml up --build --wait
 # Credenciales de DEMO y puertos solo en 127.0.0.1. No usar fuera de una máquina local.
 name: warrant
@@ -9,7 +9,16 @@ x-warrant: &warrant
   environment: &env
     DATABASE_URL: postgresql+psycopg://warrant:warrant@db:5432/warrant
     WARRANT_KEY_FILE: /keys/warrant-key.pem
-  volumes: [keys:/keys]
+    WARRANT_PUBLIC_DIR: /public
+    KEYCLOAK_ISSUER: http://localhost:8082/realms/warrant
+    KEYCLOAK_JWKS_URL: http://keycloak:8080/realms/warrant/protocol/openid-connect/certs
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    GATEWAY_URL: http://gateway:8080
+    GATEWAY_AGENT_TOKEN: demo-token-warrant
+    ORDERS_MCP_URL: http://mcp-orders:9001/mcp
+    CLEARANCE_MCP_URL: ${CLEARANCE_MCP_URL:-}
+  volumes: [keys:/keys, public:/public]
+  extra_hosts: ["host.docker.internal:host-gateway"]
 
 services:
   db:
@@ -21,11 +30,34 @@ services:
       retries: 20
     volumes: [db-data:/var/lib/postgresql/data]
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: http://localhost:8082
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx384m
+    ports: ["127.0.0.1:8082:8080"]
+    volumes: [../keycloak:/opt/keycloak/data/import:ro]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost:localhost\\r\\nConnection:close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    ports: ["127.0.0.1:16686:16686"]
+
   init:
     <<: *warrant
     command: ["python", "-m", "warrant.seed"]
     depends_on:
       db: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
 
   mcp-orders:
     <<: *warrant
@@ -36,25 +68,21 @@ services:
       init: { condition: service_completed_successfully }
 
   gateway:
-    # El repositorio aún no tiene etiquetas: se fija el commit contra el que pasan las pruebas de contrato.
-    build: "https://github.com/janhzarmacias/Agent-Gateway.git#${GATEWAY_REF:-c4dd74dd8f5f6a6d50bff130dbbec2bdf6222c4d}"
+    # Necesita la rama con tokens delegados e idempotencia (sin publicar): se construye desde disco.
+    build: ${GATEWAY_DIR:-../../../Agent-Gateway/repo}
     environment:
       AGENT_GATEWAY_CONFIG: /policy/gateway.yaml
-      AGENT_GATEWAY_ADMIN_TOKEN: ${GATEWAY_ADMIN_TOKEN:-admin-solo-demo}
-    volumes: [../../policies:/policy:ro, gateway-data:/data]
+      AGENT_GATEWAY_DELEGATION_ISSUER: warrant-local
+      AGENT_GATEWAY_DELEGATION_PUBLIC_KEY_FILE: /public/warrant-public.pem
+      AGENT_GATEWAY_OIDC_ISSUER: http://localhost:8082/realms/warrant
+      AGENT_GATEWAY_OIDC_JWKS_FILE: /public/keycloak-jwks.json
+    volumes: [../../policies:/policy:ro, public:/public:ro, gateway-data:/data]
     ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      init: { condition: service_completed_successfully }
 
   api:
     <<: *warrant
-    environment:
-      <<: *env
-      ORDERS_MCP_URL: http://mcp-orders:9001/mcp
-      GATEWAY_URL: http://gateway:8080
-      GATEWAY_AGENT_TOKEN: demo-token-warrant
-      WARRANT_DEMO_LOGIN: "1"
-      CLEARANCE_MCP_URL: ${CLEARANCE_MCP_URL:-}
-      CLEARANCE_TOKEN: ${CLEARANCE_TOKEN:-}
-    extra_hosts: ["host.docker.internal:host-gateway"]
     command: ["uvicorn", "--factory", "warrant.api.app:create_app", "--host", "0.0.0.0", "--port", "9000"]
     ports: ["127.0.0.1:9000:9000"]
     healthcheck:
@@ -65,7 +93,15 @@ services:
       mcp-orders: { condition: service_started }
       gateway: { condition: service_started }
 
+  approvals:
+    <<: *warrant
+    command: ["uvicorn", "--factory", "warrant.approvals_main:app", "--host", "0.0.0.0", "--port", "9002"]
+    ports: ["127.0.0.1:9002:9002"]
+    depends_on:
+      gateway: { condition: service_started }
+
 volumes:
   db-data:
   keys:
+  public:
   gateway-data:

@@ -10,6 +10,7 @@ import httpx
 
 from ..domain import GatewayResult, GatewayStatus
 from ..errors import TransientError, UnknownOutcome
+from ..telemetry import current_headers
 
 # Agent Gateway v0.2 no registra `emitir_reembolso`: su herramienta de reembolso se llama así.
 TOOL = "payments.refund"
@@ -17,7 +18,7 @@ TOOL = "payments.refund"
 
 class ActionGateway(Protocol):
     def refund(self, *, order_id: str, amount: Decimal, risk: str, operation_key: str,
-               on_behalf_of: str) -> GatewayResult: ...
+               on_behalf_of: str, delegated_token: str | None = None) -> GatewayResult: ...
 
     def approval(self, approval_id: str) -> GatewayResult: ...
 
@@ -30,7 +31,7 @@ class SimulatedGateway:
         self.executed: list[dict] = []
         self.approvals: dict[str, dict] = {}
 
-    def refund(self, *, order_id, amount, risk, operation_key, on_behalf_of) -> GatewayResult:
+    def refund(self, *, order_id, amount, risk, operation_key, on_behalf_of, delegated_token=None) -> GatewayResult:
         call = {"order_id": order_id, "amount": amount, "operation_key": operation_key,
                 "on_behalf_of": on_behalf_of}
         if amount <= 0 or amount > self.approval_max or risk not in ("bajo", "medio"):
@@ -66,7 +67,11 @@ class HttpGateway:
         self.client = client or httpx.Client(base_url=base_url, timeout=10)
         self.headers = {"Authorization": f"Bearer {agent_token}", "X-Agent-Id": agent_id}
 
-    def refund(self, *, order_id, amount, risk, operation_key, on_behalf_of) -> GatewayResult:
+    def refund(self, *, order_id, amount, risk, operation_key, on_behalf_of, delegated_token=None) -> GatewayResult:
+        """Con token delegado, el Gateway toma de él la persona, el tope y el pedido."""
+        headers = {**self.headers, **current_headers()}
+        if delegated_token:
+            headers["Authorization"] = f"Bearer {delegated_token}"
         body = {
             "tool": TOOL,
             "arguments": {"order_id": order_id, "amount": float(amount), "risk_score": risk,
@@ -74,7 +79,7 @@ class HttpGateway:
             "on_behalf_of": on_behalf_of,
         }
         try:
-            response = self.client.post("/v1/tool-calls", json=body, headers=self.headers)
+            response = self.client.post("/v1/tool-calls", json=body, headers=headers)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             raise TransientError("gateway inaccesible") from exc
         except httpx.HTTPError as exc:

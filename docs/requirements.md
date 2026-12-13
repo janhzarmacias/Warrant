@@ -1,4 +1,4 @@
-# Requisitos y trazabilidad (hito 0.1)
+# Requisitos y trazabilidad (hitos 0.1 y 0.2)
 
 | Requisito | Prueba | ADR | Estado |
 |---|---|---|---|
@@ -12,6 +12,22 @@
 | RF-08 Auditoría con cadena de delegación | `tests/test_state_and_audit.py`, `tests/test_identity.py` | 004 | Cumplido |
 | RF-09 Umbrales de monto | `tests/test_policy.py`, `tests/test_config.py` | 006 | Cumplido |
 
-RF-10 a RF-18 pertenecen a 0.2 y 0.3. De RF-10 ya existe la atenuación en el emisor local (`tests/test_identity.py`).
+| RF-10 Delegación con alcance igual o menor | `tests/test_identity.py`, suite `privilege` | 005 | Cumplido (emisor propio, no Keycloak) |
+| RF-11 Riesgo con motivos | `tests/test_governance.py` | 010 | Cumplido (reglas) |
+| RF-12 Cola de aprobación | `tests/test_approvals.py`, `scripts/compose_check.py` | 010 | Cumplido |
+| RF-13 Comunicación | `tests/test_governance.py` | 011 | Cumplido (plantillas) |
+| RF-14 Tiempos límite y reintentos | `tests/test_governance.py`, suite de fiabilidad | 008 | Cumplido; un paso vencido se abandona, no se interrumpe |
+| RF-15 Texto como dato | suite `injection` | 011 | Cumplido |
 
-Los requisitos no funcionales (RNF) se miden a partir de 0.2, salvo la cobertura (RNF-13), que la CI exige en 85 % o más.
+| No funcional | Cómo se comprueba | Estado |
+|---|---|---|
+| RNF-01, RNF-02 Sin fugas ni reembolsos fuera de política | suite adversarial (80 casos) | 0 violaciones |
+| RNF-03 Sin secretos | gitleaks en CI | **Sin ejecutar** (repositorio sin publicar) |
+| RNF-04 Auditoría inmutable con cadena | pruebas y `compose_check.py` | Cumplido, con los límites del ADR 009 |
+| RNF-05, RNF-06 Latencias p95 | — | **Sin medir** con carga |
+| RNF-07, RNF-08 Recuperación sin duplicados | suite de fiabilidad (20 casos) | Cumplido |
+| RNF-10 Una traza por caso | `tests/test_telemetry.py`, `compose_check.py` | Cumplido en Warrant; Gateway y Clearance no emiten tramos en ella |
+| RNF-13 Cobertura 85 % | CI | 93 % |
+| RNF-14 Datos enmascarados | pruebas de trazas y auditoría | Datos sintéticos; sin revisión automática de logs |
+
+RF-16 a RF-18 pertenecen a 0.3.

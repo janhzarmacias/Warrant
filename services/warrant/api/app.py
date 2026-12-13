@@ -3,32 +3,51 @@
 from __future__ import annotations
 
 import os
+import time
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-from ..config import build_supervisor
+from ..config import build_supervisor, keycloak
 from ..domain import ClaimRequest
 from ..errors import AuthError, NotFound
+from ..oidc import KeycloakVerifier
 from ..supervisor.supervisor import API_AUDIENCE, CUSTOMER_SCOPES, Supervisor
+from ..telemetry import setup
 
 
 class DemoLogin(BaseModel):
     customer_id: str
 
 
-def create_app(supervisor: Supervisor | None = None, demo_login: bool | None = None) -> FastAPI:
-    supervisor = supervisor or build_supervisor()
+def create_app(supervisor: Supervisor | None = None, demo_login: bool | None = None,
+               oidc: KeycloakVerifier | None = None) -> FastAPI:
+    if supervisor is None:
+        setup("warrant-api")
+        supervisor, oidc = build_supervisor(), oidc or keycloak()
     if demo_login is None:
         demo_login = os.environ.get("WARRANT_DEMO_LOGIN") == "1"
-    app = FastAPI(title="Warrant", version="0.1.0")
+    app = FastAPI(title="Warrant", version="0.2.0")
+
+    def exchange(token: str) -> str:
+        """Token de Keycloak -> token de Warrant del mismo cliente, que no vive más que el original."""
+        person = oidc.verify(token)
+        if "customer" not in person.roles or not person.customer_id:
+            raise AuthError("no es un cliente")
+        ttl = max(1, min(900, person.expires_at - int(time.time())))
+        return supervisor.issuer.issue(person.customer_id, API_AUDIENCE, set(CUSTOMER_SCOPES), ttl=ttl)
 
     def bearer(authorization: str = Header(default="")) -> str:
         scheme, _, token = authorization.partition(" ")
         try:
             if scheme.lower() != "bearer":
                 raise AuthError("falta el token")
-            supervisor.issuer.verifier.verify(token, API_AUDIENCE)
+            try:
+                supervisor.issuer.verifier.verify(token, API_AUDIENCE)
+            except AuthError:
+                if oidc is None:
+                    raise
+                token = exchange(token)
         except AuthError as exc:
             raise HTTPException(401, "no autorizado", {"WWW-Authenticate": "Bearer"}) from exc
         return token
@@ -40,7 +59,10 @@ def create_app(supervisor: Supervisor | None = None, demo_login: bool | None = N
             raise HTTPException(404, "caso no encontrado") from exc
         except AuthError as exc:
             raise HTTPException(403, "alcance insuficiente") from exc
-        return {k: case[k] for k in ("id", "order_id", "state", "category", "message", "created_at", "closed_at")}
+        shown = {k: case[k] for k in ("id", "order_id", "state", "category", "message", "created_at", "closed_at")}
+        if case["message_status"] == "borrador":  # pendiente de que una persona lo apruebe
+            shown["message"] = "Su caso está en revisión."
+        return shown
 
     @app.get("/healthz")
     def healthz() -> dict:
